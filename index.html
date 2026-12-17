@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f5f7" />
+    <title>My Next Relationship - Heartline</title>
+    <meta
+      name="description"
+      content="Make a custom My Next Relationship reveal animation. Preview the timing and download a transparent overlay for your video."
+    />
+    <link rel="icon" href="assets/heartline.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="src/style.css" />
+    <script defer src="src/icons.js"></script>
+    <script defer src="src/overlay.js"></script>
+    <script defer src="src/video.js"></script>
+    <script defer src="src/preview.js"></script>
+    <script defer src="src/editor.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <div class="brand">
+          <img src="assets/heartline.svg" width="28" height="28" alt="" />
+          Heartline
+        </div>
+        <button id="quick-preview">
+          <i data-icon="play"></i>
+          Preview
+        </button>
+        <nav aria-label="Editor actions">
+          <button id="help" title="How to use" aria-label="How to use">
+            <i data-icon="help"></i>
+            <span>How to use</span>
+          </button>
+          <button id="reset" title="Reset" aria-label="Reset">
+            <i data-icon="reset"></i>
+            <span>Reset</span>
+          </button>
+          <button id="export" class="primary">
+            <i data-icon="download"></i>
+            Export overlay
+          </button>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <section class="preview" aria-label="Animation preview">
+        <div class="preview-inner">
+          <div class="screen">
+            <img id="photo" alt="" hidden />
+            <video id="footage" playsinline muted hidden></video>
+            <canvas id="picture" aria-label="Overlay preview"></canvas>
+          </div>
+          <div class="playback">
+            <button id="play" aria-label="Play" title="Play"><i data-icon="play"></i></button>
+            <span id="elapsed">0:00</span>
+            <input
+              type="range"
+              id="timeline"
+              aria-label="Playhead"
+              min="0"
+              step=".01"
+              value="0"
+            />
+            <span id="total"></span>
+            <button id="restart" aria-label="Play from start" title="Play from start">
+              <i data-icon="replay"></i>
+            </button>
+          </div>
+          <div class="preview-tools">
+            <button id="background" title="Background" aria-label="Background" aria-controls="background-options" aria-expanded="false">
+              <i data-icon="image"></i>
+              <span>Background</span>
+              <i data-icon="down"></i>
+            </button>
+            <button id="expand" aria-label="Expand preview" title="Expand preview">
+              <i data-icon="expand"></i>
+            </button>
+          </div>
+          <div id="background-options" hidden>
+            <strong>Preview only</strong>
+            <button data-bg="transparent">
+              <i data-icon="checker"></i>
+              Transparent
+            </button>
+            <button data-bg="upload">
+              <i data-icon="upload"></i>
+              Choose photo or video
+            </button>
+          </div>
+          <input type="file" id="media" accept="video/*,image/*" hidden />
+        </div>
+      </section>
+
+      <section class="editor" aria-labelledby="editor-title">
+        <h1 id="editor-title">My Next Relationship</h1>
+        <div class="tabs" role="tablist" aria-label="Customize overlay">
+          <button role="tab" id="tab-fields" aria-selected="true" aria-controls="fields">
+            Fields
+          </button>
+          <button
+            role="tab"
+            id="tab-style"
+            aria-selected="false"
+            aria-controls="style"
+            tabindex="-1"
+          >
+            Style
+          </button>
+          <button
+            role="tab"
+            id="tab-timing"
+            aria-selected="false"
+            aria-controls="timing"
+            tabindex="-1"
+          >
+            Timing
+          </button>
+        </div>
+        <section role="tabpanel" id="fields" aria-labelledby="tab-fields">
+          <div id="rows"></div>
+          <div class="line field-actions">
+            <button id="add">
+              <i data-icon="plus"></i>
+              Add field
+            </button>
+            <button id="randomize">
+              <i data-icon="shuffle"></i>
+              Randomize
+            </button>
+          </div>
+        </section>
+        <section role="tabpanel" id="style" aria-labelledby="tab-style" hidden>
+          <h2>Track style</h2>
+          <div class="options">
+            <button data-preset="heart">
+              <svg viewBox="0 0 100 54" aria-hidden="true">
+                <path d="M50 2v50" />
+                <circle cx="50" cy="9" r="6" />
+                <circle cx="50" cy="45" r="6" />
+                <path fill="#ff3979" d="M50 38C24 22 44 11 50 21C56 11 76 22 50 38Z" />
+              </svg>
+              Hearts
+            </button>
+            <button data-preset="vertical">
+              <svg viewBox="0 0 100 54" aria-hidden="true">
+                <path d="M50 2v50" />
+                <circle cx="50" cy="7" r="6" />
+                <circle cx="50" cy="27" r="8" fill="#ffce12" />
+                <circle cx="50" cy="47" r="6" />
+              </svg>
+              Vertical
+            </button>
+            <button data-preset="zigzag">
+              <svg viewBox="0 0 100 54" aria-hidden="true">
+                <path d="M3 27 25 17 50 36 75 17 97 27" />
+                <circle cx="25" cy="17" r="6" />
+                <circle cx="50" cy="36" r="8" fill="#ff2944" />
+                <circle cx="75" cy="17" r="6" />
+              </svg>
+              Zigzag
+            </button>
+          </div>
+          <button id="example" class="example-link">Load example fields and timing</button>
+          <div class="setting">
+            <div class="line">
+              <label for="title">Overlay title</label>
+              <label class="switch-target">
+                <input type="checkbox" id="show-title" class="switch" aria-label="Show title" />
+              </label>
+            </div>
+            <input id="title" type="text" maxlength="46" placeholder="Enter a title" />
+          </div>
+          <div class="setting">
+            <h3>Accent color</h3>
+            <div class="swatches" id="colors">
+              <label class="custom-color" title="Custom color">
+                <i data-icon="pipette"></i>
+                <input aria-label="Custom accent color" id="color" type="color" />
+              </label>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="line">
+              <label for="scale">Text size</label>
+              <output for="scale"></output>
+            </div>
+            <input type="range" id="scale" min="70" max="135" step="5" />
+          </div>
+          <div class="setting">
+            <div class="line">
+              <label for="position">Track position</label>
+              <output for="position"></output>
+            </div>
+            <input type="range" id="position" />
+          </div>
+        </section>
+        <section role="tabpanel" id="timing" aria-labelledby="tab-timing" hidden>
+          <div class="line">
+            <h2>Animation timing</h2>
+            <strong class="duration"></strong>
+          </div>
+          <div class="setting">
+            <div class="line">
+              <label for="interval">Seconds per field</label>
+              <output for="interval"></output>
+            </div>
+            <input type="range" id="interval" min="0.5" max="6" step=".1" />
+          </div>
+          <div class="setting">
+            <div class="line">
+              <label for="delay">Travel time to first reveal</label>
+              <output for="delay"></output>
+            </div>
+            <input type="range" id="delay" min="0" max="5" step=".1" />
+          </div>
+          <div class="setting">
+            <div class="line">
+              <label for="hold">Extra time on last answer</label>
+              <output for="hold"></output>
+            </div>
+            <input type="range" id="hold" min="0" max="8" step=".1" />
+          </div>
+          <div class="line timing-head">
+            <h3>Reveal times</h3>
+            <button id="even">Space evenly</button>
+          </div>
+          <div id="times"></div>
+        </section>
+      </section>
+    </main>
+    <dialog id="dialog" aria-labelledby="dialog-title">
+      <div class="line">
+        <h2 id="dialog-title"></h2>
+        <button aria-label="Close" id="close"><i data-icon="x"></i></button>
+      </div>
+      <div id="dialog-content"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <noscript>Enable JavaScript to use the overlay editor.</noscript>
+  </body>
+</html>
