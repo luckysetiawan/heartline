@@ -8,7 +8,7 @@
   let model = Overlay.project();
   let toastTimer, downloadURL, abort, exampleUndo;
   const preview = createPreview({ getProject: () => model, notify, $, all });
-  const { draw, seek, pause, showRow, resetPreview } = preview;
+  const { redraw, seekAfterEdit, pause, showRow, resetPreview } = preview;
   const esc = (text) =>
     String(text).replace(
       /[&<>"']/g,
@@ -155,7 +155,7 @@
       input.onfocus = () => showRow(i);
       input.oninput = () => {
         model.rows[i].value = input.value;
-        showRow(i);
+        showRow(i, true);
       };
       const handle = node.querySelector('.handle');
       handle.onkeydown = (e) => {
@@ -297,14 +297,14 @@
         if (row.value === next) row.value = old;
       });
       syncAnswers();
-      draw();
+      redraw();
     });
   };
 
   // Style and timing share the same range control presentation.
   function syncRange(input) {
     input.value = model[input.id];
-    fillRange(input);
+    input.nextElementSibling.style.setProperty('--progress', rangeProgress(input));
     const unit = ['position', 'scale'].includes(input.id) ? '%' : ' s';
     $('output[for=' + input.id + ']').textContent = input.value + unit;
   }
@@ -343,7 +343,7 @@
         model.preset = el.dataset.preset;
         Object.assign(model, presets[model.preset]);
         renderStyle();
-        seek(0);
+        seekAfterEdit(0);
       }),
   );
   $('#example').onclick = () => {
@@ -353,12 +353,12 @@
     model = { ...model, rows, delay, interval, hold, title };
     renderFields();
     selectTab(tabs[0]);
-    seek(0);
+    seekAfterEdit(0);
     notify('Example loaded', () => {
       model = previous;
       renderFields();
       if (!$('#style').hidden) renderStyle();
-      seek(time);
+      seekAfterEdit(time);
     });
     exampleUndo = true;
   };
@@ -375,7 +375,7 @@
     invalidateExample();
     model.color = color;
     syncColor();
-    draw();
+    redraw();
   }
   for (const [name, color] of Object.entries(swatches)) {
     const button = document.createElement('button');
@@ -390,36 +390,154 @@
   $('#color').oninput = (e) => setColor(e.target.value);
   $('#title').oninput = (e) => {
     model.title = e.target.value;
-    draw();
+    redraw();
   };
   $('#show-title').onchange = (e) => {
     model.showTitle = e.target.checked;
     $('#title').disabled = !model.showTitle;
-    draw();
+    redraw();
   };
   function evenly() {
-    invalidateExample();
     model.rows.forEach((row) => delete row.seconds);
   }
   $('#even').onclick = () => {
+    invalidateExample();
     evenly();
     preview.updateTiming();
     syncTimes();
-    seek(0);
+    seekAfterEdit(0);
   };
-  all('.setting input[type=range]').forEach(
-    (input) =>
-      (input.oninput = () => {
-        model[input.id] = +input.value;
-        syncRange(input);
-        if (input.id === 'interval') evenly();
-        if (input.closest('#timing')) {
-          preview.updateTiming();
-          if (input.id !== 'hold') syncTimes();
+
+  const tabList = $('[role=tablist]');
+  const tabs = all('[role=tab]');
+  const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+
+  function updateRange(input, time = input.id === 'delay' ? 0 : preview.time) {
+    model[input.id] = input.valueAsNumber;
+    syncRange(input);
+    if (input.closest('#timing')) {
+      preview.updateTiming();
+      if (input.id !== 'hold') syncTimes();
+    }
+    seekAfterEdit(time, true);
+  }
+
+  // A cancelled interval drag must also restore individually edited reveal times.
+  function rangeGesture(input, track) {
+    const initial = input.value;
+    const time = preview.time;
+    let changed = false;
+    const overrides = input.id === 'interval'
+      ? model.rows.filter((row) => row.seconds != null).map((row) => [row, row.seconds])
+      : [];
+    const bounds = track.getBoundingClientRect();
+    const center = bounds.left + bounds.width * rangeProgress(input);
+    const radius = track.firstElementChild.offsetWidth / 2;
+    return {
+      adjust(x, tap) {
+        if (tap && Math.abs(x - center) <= radius) return;
+        const fraction = clamp((x - bounds.left) / bounds.width, 0, 1);
+        // Let the native input apply its own min, max and step.
+        input.valueAsNumber = +input.min + fraction * (input.max - input.min);
+        if (input.valueAsNumber === model[input.id]) return;
+        changed = true;
+        // Defer invalidating undo until a real change is committed.
+        input.dispatchEvent(new Event('input'));
+      },
+      finish(commit) {
+        if (!changed) return;
+        if (commit && input.value !== initial) {
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          return;
         }
-        seek(input.id === 'delay' ? 0 : preview.time);
-      }),
-  );
+        input.value = initial;
+        for (const [row, seconds] of overrides) row.seconds = seconds;
+        updateRange(input, time);
+      },
+    };
+  }
+
+  function setupGlass(control, input) {
+    const surface = input ? control.firstElementChild : control;
+    control.onpointerdown = (event) => {
+      if (!event.isPrimary || event.button !== 0 || surface.classList.contains('held')) return;
+      const touch = event.pointerType !== 'mouse';
+      if (input && !touch) {
+        event.preventDefault();
+        input.focus({ preventScroll: true });
+      }
+      const range = input && rangeGesture(input, surface);
+      const bounds = control.getBoundingClientRect();
+      const distance = input ? bounds.width / 2 : tabs[0].offsetWidth;
+      const endEvents = ['pointerup', 'pointercancel', 'blur', 'visibilitychange', 'resize'];
+      let last = event.clientX, pull = 0, sliding = false, scrolling = false;
+      surface.classList.add('held');
+      if (input) {
+        control.setPointerCapture(event.pointerId);
+        if (!touch) range.adjust(event.clientX, true);
+      }
+
+      function tabPosition(x) {
+        const offset = (x - bounds.left - bounds.width / 2) / distance;
+        return clamp((tabs.length - 1) / 2 + offset, 0, tabs.length - 1);
+      }
+      function move(e) {
+        if (e.pointerId !== event.pointerId || scrolling) return;
+        if (!sliding) {
+          const dx = Math.abs(e.clientX - event.clientX);
+          const dy = Math.abs(e.clientY - event.clientY);
+          if (touch && dy >= 8 && dy >= dx) {
+            scrolling = true;
+            return;
+          }
+          if (dx < (touch ? 8 : input ? 1 : 4)) return;
+          sliding = true;
+          // Capture on the strip so a drag cannot also click the starting tab.
+          if (!input) control.setPointerCapture(e.pointerId);
+          surface.classList.add('sliding');
+        }
+        if (input) range.adjust(e.clientX, false);
+        else surface.style.setProperty('--drag', tabPosition(e.clientX));
+        if (!motion.matches) return;
+        // Ease toward the drag direction by distance, independent of event rate.
+        const delta = (e.clientX - last) / distance;
+        last = e.clientX;
+        pull += (Math.sign(delta) - pull) * (1 - Math.exp(-4 * Math.abs(delta)));
+        surface.style.setProperty('--pull', pull);
+      }
+      function release(e) {
+        if (e.pointerId != null && e.pointerId !== event.pointerId) return;
+        window.removeEventListener('pointermove', move);
+        for (const type of endEvents) window.removeEventListener(type, release);
+        surface.classList.remove('held', 'sliding');
+        surface.style.removeProperty('--pull');
+        surface.style.removeProperty('--drag');
+        const commit = e.type === 'pointerup' && !scrolling;
+        if (input) {
+          if (commit) range.adjust(e.clientX, !sliding);
+          range.finish(commit);
+        } else if (sliding && commit) {
+          const next = tabs[Math.round(tabPosition(e.clientX))];
+          selectTab(next);
+          next.focus({ preventScroll: true });
+        }
+      }
+      window.addEventListener('pointermove', move);
+      for (const type of endEvents) window.addEventListener(type, release);
+    };
+  }
+  setupGlass(tabList);
+  all('.setting input[type=range]').forEach((input) => {
+    input.insertAdjacentHTML(
+      'afterend',
+      '<span class="range" aria-hidden="true"><span class="track"><span class="glass"></span></span></span>',
+    );
+    setupGlass(input.nextElementSibling, input);
+    input.oninput = () => {
+      if (input.id === 'interval') evenly();
+      updateRange(input);
+    };
+  });
   function syncTimes() {
     const { times } = preview.timing;
     const delay = $('#delay');
@@ -460,8 +578,11 @@
     });
     syncTimes();
   }
-  const tabs = all('[role=tab]');
   function selectTab(tab) {
+    const changed = tab.getAttribute('aria-selected') !== 'true';
+    // Remember the sticky strip's position before the browser anchors the new content.
+    const tabsTop = tabList.parentElement.getBoundingClientRect().top;
+    tabList.style.setProperty('--selection', tabs.indexOf(tab));
     tabs.forEach((item) => {
       const active = item === tab;
       item.setAttribute('aria-selected', active);
@@ -470,6 +591,10 @@
     });
     if (tab.id === 'tab-style') renderStyle();
     if (tab.id === 'tab-timing') renderTimes();
+    if (changed) {
+      const offset = editor.getBoundingClientRect().top - tabsTop;
+      if (Math.abs(offset) >= 1) window.scrollBy(0, offset);
+    }
   }
   tabs.forEach((tab, i) => {
     tab.onclick = () => selectTab(tab);

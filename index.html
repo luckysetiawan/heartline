@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#f5f5f7" />
-    <title>My Next Relationship - Heartline</title>
+    <title>Heartline - Lucky Setiawan</title>
     <meta
       name="description"
       content="Make a custom My Next Relationship reveal animation. Preview the timing and download a transparent overlay for your video."
@@ -17,13 +17,13 @@
     <script defer src="src/preview.js"></script>
     <script defer src="src/editor.js"></script>
   </head>
-  <body>
+  <body id="editor">
     <header>
+      <div class="intro">
+        <h1><img src="assets/heartline.svg" width="48" height="48" alt="" />Heartline</h1>
+        <p>Create a personalized reveal animation for your video.</p>
+      </div>
       <div class="bar">
-        <div class="brand">
-          <img src="assets/heartline.svg" width="28" height="28" alt="" />
-          Heartline
-        </div>
         <button id="quick-preview">
           <i data-icon="play"></i>
           Preview
@@ -53,16 +53,12 @@
             <canvas id="picture" aria-label="Overlay preview"></canvas>
           </div>
           <div class="playback">
-            <button id="play" aria-label="Play" title="Play"><i data-icon="play"></i></button>
+            <button id="play" class="glass" aria-label="Play" title="Play"><i data-icon="play"></i></button>
             <span id="elapsed">0:00</span>
-            <input
-              type="range"
-              id="timeline"
-              aria-label="Playhead"
-              min="0"
-              step=".01"
-              value="0"
-            />
+            <span class="scrubber">
+              <input type="range" id="timeline" aria-label="Playhead" min="0" step=".01" value="0" />
+              <span class="track" aria-hidden="true"><span class="glass"></span></span>
+            </span>
             <span id="total"></span>
             <button id="restart" aria-label="Play from start" title="Play from start">
               <i data-icon="replay"></i>
@@ -93,30 +89,20 @@
         </div>
       </section>
 
-      <section class="editor" aria-labelledby="editor-title">
-        <h1 id="editor-title">My Next Relationship</h1>
-        <div class="tabs" role="tablist" aria-label="Customize overlay">
-          <button role="tab" id="tab-fields" aria-selected="true" aria-controls="fields">
-            Fields
-          </button>
-          <button
-            role="tab"
-            id="tab-style"
-            aria-selected="false"
-            aria-controls="style"
-            tabindex="-1"
-          >
-            Style
-          </button>
-          <button
-            role="tab"
-            id="tab-timing"
-            aria-selected="false"
-            aria-controls="timing"
-            tabindex="-1"
-          >
-            Timing
-          </button>
+      <section class="editor" aria-label="Overlay editor">
+        <div class="tabs">
+          <div role="tablist" aria-label="Customize overlay">
+            <span class="glass" aria-hidden="true"></span>
+            <button role="tab" id="tab-fields" aria-selected="true" aria-controls="fields">
+              Fields
+            </button>
+            <button role="tab" id="tab-style" aria-selected="false" aria-controls="style" tabindex="-1">
+              Style
+            </button>
+            <button role="tab" id="tab-timing" aria-selected="false" aria-controls="timing" tabindex="-1">
+              Timing
+            </button>
+          </div>
         </div>
         <section role="tabpanel" id="fields" aria-labelledby="tab-fields">
           <div id="rows"></div>
@@ -168,6 +154,7 @@
               <label for="title">Overlay title</label>
               <label class="switch-target">
                 <input type="checkbox" id="show-title" class="switch" aria-label="Show title" />
+                <span class="glass" aria-hidden="true"></span>
               </label>
             </div>
             <input id="title" type="text" maxlength="46" placeholder="Enter a title" />
@@ -228,8 +215,15 @@
           </div>
           <div id="times"></div>
         </section>
+        <p class="privacy"><i data-icon="lock"></i>Your photos and videos stay on this device.</p>
       </section>
     </main>
+    <footer>
+      <a class="signature" href="https://luckysetiawan.github.io/">
+        Lucky Setiawan <i data-icon="external"></i>
+      </a>
+      <a href="#editor">Back to editor <i data-icon="up"></i></a>
+    </footer>
     <dialog id="dialog" aria-labelledby="dialog-title">
       <div class="line">
         <h2 id="dialog-title"></h2>

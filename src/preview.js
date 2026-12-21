@@ -17,7 +17,9 @@ function createPreview({ getProject, notify, $, all }) {
   let timing;
   let playhead = 0;
   let playback;
-  let started, animation;
+  let started, animation, pendingFrame;
+  let previousState;
+  let visible = true;
   let background = 'transparent';
 
   let mediaURL;
@@ -33,18 +35,29 @@ function createPreview({ getProject, notify, $, all }) {
     $('#total').textContent = timeLabel(duration);
     $('.duration').textContent = duration + ' s';
   }
-  function draw() {
+  function paint() {
+    if (!visible) return;
     const model = getProject();
+    const state = Overlay.sample(model, timing, playhead);
+    if (!Overlay.frameChanged(previousState, state)) return;
+    Overlay.draw(ctx, model, state);
+    previousState = state;
+  }
+  function draw() {
     playhead = clamp(playhead, 0, timing.duration);
     timeline.value = playhead;
-    timeline.setAttribute('aria-valuetext', playhead.toFixed(1) + ' of ' + timing.duration + ' seconds');
-    elapsed.textContent = timeLabel(playhead);
-    fillRange(timeline);
-    Overlay.draw(ctx, model, Overlay.sample(model, timing, playhead));
+    const description = playhead.toFixed(1) + ' of ' + timing.duration + ' seconds';
+    if (timeline.getAttribute('aria-valuetext') !== description)
+      timeline.setAttribute('aria-valuetext', description);
+    const label = timeLabel(playhead);
+    if (elapsed.textContent !== label) elapsed.textContent = label;
+    timeline.nextElementSibling.style.setProperty('--progress', rangeProgress(timeline));
+    paint();
   }
   function syncVideo() {
     if (background === 'video' && video.readyState >= 1 && !Number.isNaN(video.duration)) {
-      video.currentTime = Math.min(playhead, video.duration);
+      const target = Math.min(playhead, video.duration);
+      if (Math.abs(video.currentTime - target) > 0.001) video.currentTime = target;
     }
   }
   function pause() {
@@ -56,11 +69,33 @@ function createPreview({ getProject, notify, $, all }) {
     playButton.setAttribute('aria-label', 'Play');
     playButton.title = 'Play';
   }
-  function seek(t) {
-    pause();
-    playhead = t;
+  function refresh() {
+    pendingFrame = null;
+    if (playback) return;
     draw();
     syncVideo();
+  }
+  function queueRefresh() {
+    pendingFrame ??= requestAnimationFrame(refresh);
+  }
+  // Content can change even when the playhead is stationary.
+  function redraw() {
+    previousState = null;
+    queueRefresh();
+  }
+  function seek(t, defer = false) {
+    pause();
+    playhead = clamp(t, 0, timing.duration);
+    if (defer) {
+      queueRefresh();
+    } else {
+      cancelAnimationFrame(pendingFrame);
+      refresh();
+    }
+  }
+  function seekAfterEdit(t, defer = false) {
+    previousState = null;
+    seek(t, defer);
   }
   function tick(now) {
     if (!playback) return;
@@ -76,12 +111,13 @@ function createPreview({ getProject, notify, $, all }) {
         playhead = video.currentTime;
       }
     } else playhead = (now - started) / 1000;
-    if (playhead !== before) draw();
+    if (playhead !== before || !previousState) draw();
     if (playhead >= timing.duration) pause();
     else animation = requestAnimationFrame(tick);
   }
   function play() {
     if (playback) return pause();
+    if (pendingFrame != null) seek(playhead);
     if (playhead >= timing.duration - 0.01) seek(0);
     const followVideo = background === 'video' &&
       (Number.isNaN(video.duration) || playhead < video.duration);
@@ -108,11 +144,11 @@ function createPreview({ getProject, notify, $, all }) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pause();
   });
-  function showRow(i) {
+  function showRow(i, defer = false) {
     const { times } = timing;
-    seek(times[clamp(i, 0, times.length - 1)] + 0.15);
+    seekAfterEdit(times[clamp(i, 0, times.length - 1)] + 0.15, defer);
   }
-  timeline.oninput = () => seek(+timeline.value);
+  timeline.oninput = () => seek(+timeline.value, true);
   playButton.onclick = play;
   $('#restart').onclick = () => {
     seek(0);
@@ -133,6 +169,7 @@ function createPreview({ getProject, notify, $, all }) {
     button.setAttribute('aria-label', button.title);
     $('.editor').inert = expanded;
     $('header').inert = expanded;
+    $('footer').inert = expanded;
     if (!expanded) window.scrollTo(0, editorScrollY);
   }
   $('#expand').onclick = expand;
@@ -141,10 +178,15 @@ function createPreview({ getProject, notify, $, all }) {
     $('#expand').focus({ preventScroll: true });
   };
   const previewObserver = new IntersectionObserver(
-    ([entry]) => {
+    (entries) => {
+      const entry = entries[entries.length - 1];
       $('header').classList.toggle('offscreen-preview', entry.intersectionRatio < 0.6);
+      // The shortcut appears early, but keep painting any visible part of the canvas.
+      const wasVisible = visible;
+      visible = entry.isIntersecting;
+      if (visible && !wasVisible) paint();
     },
-    { threshold: 0.6 },
+    { threshold: [0, 0.6] },
   );
   previewObserver.observe($('.screen'));
   document.addEventListener('keydown', (e) => {
@@ -222,11 +264,11 @@ function createPreview({ getProject, notify, $, all }) {
 
   function resetPreview() {
     setBackground('transparent');
-    seek(0);
+    seekAfterEdit(0);
   }
   return {
-    draw,
-    seek,
+    redraw,
+    seekAfterEdit,
     pause,
     showRow,
     resetPreview,
@@ -240,7 +282,6 @@ function createPreview({ getProject, notify, $, all }) {
   };
 }
 
-function fillRange(input) {
-  const pct = ((+input.value - input.min) / (input.max - input.min)) * 100;
-  input.style.setProperty('--fill', pct + '%');
+function rangeProgress(input) {
+  return (input.valueAsNumber - input.min) / (input.max - input.min);
 }

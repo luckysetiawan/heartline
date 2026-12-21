@@ -108,13 +108,20 @@ const Overlay = (() => {
     return { index, offset: index + step, pop };
   }
 
+  // For a fixed project, only these three values can change a frame.
+  function frameChanged(previous, state) {
+    return !previous || previous.index !== state.index ||
+      previous.offset !== state.offset || previous.pop !== state.pop;
+  }
+
+  const labelFont = (size, title) => `${title ? 1000 : 850} ${size}px ${fontFamily}`;
   function label(ctx, text, x, y, size, maxWidth, align = 'center', color = '#fff', title = false) {
     if (!text) return;
     ctx.save();
     ctx.translate(x, y);
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
-    ctx.font = `${title ? 1000 : 850} ${size}px ${fontFamily}`;
+    ctx.font = labelFont(size, title);
     const ratio = Math.min(1, maxWidth / Math.max(1, ctx.measureText(text).width));
     ctx.scale(ratio, Math.max(0.75, ratio));
     ctx.lineJoin = 'round';
@@ -172,14 +179,22 @@ const Overlay = (() => {
     if (start) node(ctx, ...start, 26, '#969499');
   }
 
-  function upright(ctx, model, state) {
+  const fadeStart = 240;
+  const nodeScale = (hit) => 1 + hit * 0.32;
+  const answerScale = (hit) => 1 + hit * 0.18;
+  function uprightLayout(model) {
     const heart = model.preset === 'heart';
-    const gap = heart ? 312 : 525;
     const x = (width / 100) * model.position;
-    const anchor = heart ? 1055 : 810;
     const radius = heart ? 43 : 50;
-    const yFor = (index) => Math.round(anchor + gap * (index - state.offset));
     const font = ((heart ? 51 : 46) * model.scale) / 100;
+    const gap = heart ? 312 : 525;
+    const anchor = heart ? 1055 : 810;
+    const rowY = (index, offset) => Math.round(anchor + gap * (index - offset));
+    return { heart, x, radius, font, anchor, rowY, labelX: x - radius - 29, answerX: x + radius + 30 };
+  }
+  function upright(ctx, model, state) {
+    const { heart, x, radius, font, anchor, rowY, labelX, answerX } = uprightLayout(model);
+    const yFor = (index) => rowY(index, state.offset);
     const start = model.delay > 0 ? [x, yFor(-1)] : null;
     line(ctx, [[x, yFor(0)], [x, yFor(model.rows.length - 1)]], start);
     model.rows.forEach((row, i) => {
@@ -191,18 +206,18 @@ const Overlay = (() => {
         ctx,
         x,
         y,
-        radius * (1 + hit * 0.32),
+        radius * nodeScale(hit),
         revealed ? model.color : '#9a969d',
         heart && revealed,
       );
-      label(ctx, row.label, x - radius - 29, y + 2, font, x - radius - 48, 'right');
+      label(ctx, row.label, labelX, y + 2, font, x - radius - 48, 'right');
       if (revealed || heart) {
         label(
           ctx,
           revealed ? row.value : '?',
-          x + radius + 30,
+          answerX,
           y + 2,
-          font * (1 + hit * 0.18),
+          font * answerScale(hit),
           width - x - radius - 51,
           'left',
         );
@@ -213,20 +228,119 @@ const Overlay = (() => {
     }
     // Fade scrolling rows before they can obscure a fixed title.
     if (model.showTitle && model.title) {
-      const mask = ctx.createLinearGradient(0, 240, 0, 360);
+      // Clip destination-in so pixels below the fade are left untouched.
+      const fadeEnd = 360;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, width, fadeEnd);
+      ctx.clip();
+      const mask = ctx.createLinearGradient(0, fadeStart, 0, fadeEnd);
       mask.addColorStop(0, 'transparent');
       mask.addColorStop(1, 'black');
       ctx.fillStyle = mask;
       ctx.globalCompositeOperation = 'destination-in';
-      ctx.fillRect(0, 0, width, height);
-      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillRect(0, 0, width, fadeEnd);
+      ctx.restore();
     }
   }
+
+  const zigzag = {
+    rise: 72,
+    radius: 53,
+    labelLift: 107,
+    y: (model) => (height / 100) * model.position,
+    size: (model) => (49 * model.scale) / 100,
+    bounce: (pop) => 1 + pop * 0.25,
+    text: (row, revealed) => row.label + ': ' + (revealed ? row.value : '?'),
+  };
+
+  // Upright tracks scroll vertically, but the labels and answers stay in
+  // fixed columns. Measure at maximum bounce before any text compression.
+  function uprightBounds(ctx, model) {
+    const { heart, font, radius, anchor, rowY, labelX, answerX } = uprightLayout(model);
+    let left = labelX, right = answerX;
+    let extent = Math.max(radius * nodeScale(1), font * answerScale(1));
+    function measure(value, x) {
+      if (!value) return;
+      const text = ctx.measureText(value);
+      left = Math.min(left, x - text.actualBoundingBoxLeft, x === labelX ? x - text.width : x);
+      right = Math.max(right, x + text.actualBoundingBoxRight, x === answerX ? x + text.width : x);
+      extent = Math.max(extent, text.actualBoundingBoxAscent, text.actualBoundingBoxDescent);
+    }
+    ctx.font = labelFont(font);
+    ctx.textAlign = 'right';
+    for (const row of model.rows) measure(row.label, labelX);
+    ctx.font = labelFont(font * answerScale(1));
+    ctx.textAlign = 'left';
+    if (heart) measure('?', answerX);
+    for (const row of model.rows) measure(row.value, answerX);
+    // During a bounce only the current row changes. While scrolling, cover
+    // both positions of the track, including the optional starting marker.
+    const first = model.delay > 0 ? -1 : 0;
+    const last = model.rows.length - 1;
+    function span(previous, state) {
+      if (previous.offset === state.offset) return [anchor - extent, anchor + extent];
+      return [rowY(first, state.offset) - extent, rowY(last, previous.offset) + extent];
+    }
+    const top = model.showTitle && model.title ? fadeStart : 0;
+    return { left, right, top, bottom: height, span: Number.isFinite(extent) ? span : null };
+  }
+
+  function zigzagBounds(ctx, model) {
+    const size = zigzag.size(model) * zigzag.bounce(1);
+    let above = size, below = size;
+    model.rows.forEach((row, i) => {
+      for (const revealed of [false, true]) {
+        const final = revealed && i === model.rows.length - 1;
+        ctx.font = labelFont(size, final);
+        const metrics = ctx.measureText(zigzag.text(row, revealed));
+        above = Math.max(above, metrics.actualBoundingBoxAscent);
+        below = Math.max(below, metrics.actualBoundingBoxDescent);
+      }
+    });
+    const { rise, radius, labelLift } = zigzag;
+    const y = zigzag.y(model);
+    const top = y - rise - labelLift - above;
+    const extent = Math.max(radius * zigzag.bounce(1), below - labelLift);
+    return { left: 0, right: width, top, bottom: y + rise + extent };
+  }
+
+  // Include shadows, outlines and font rounding in output pixels. Fall back
+  // to the full frame when the browser cannot measure the glyph bounds.
+  function motionBounds(ctx, model) {
+    const canvas = ctx.canvas;
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    const { left, right, top, bottom, span } = model.preset === 'zigzag'
+      ? zigzagBounds(ctx, model) : uprightBounds(ctx, model);
+    ctx.restore();
+    if (!Number.isFinite(left + right + top + bottom))
+      return { x: 0, y: 0, width: canvas.width, height: canvas.height };
+    const scale = canvas.height / height;
+    const padding = 48;
+    const x = Math.max(0, Math.floor(left * scale) - padding);
+    const w = Math.min(canvas.width, Math.ceil(right * scale) + padding) - x;
+    function region(start, end) {
+      const y = Math.max(0, Math.floor(start * scale) - padding);
+      const h = Math.min(canvas.height, Math.ceil(end * scale) + padding) - y;
+      return { x, y, width: w, height: h };
+    }
+    const bounds = region(top, bottom);
+    if (span) {
+      bounds.changes = (previous, state) => {
+        const [start, end] = span(previous, state);
+        return region(Math.max(start, top), Math.min(end, bottom));
+      };
+    }
+    return bounds;
+  }
+
   function sideways(ctx, model, state) {
     const { index, offset, pop } = state;
+    const trackY = zigzag.y(model);
     const pointAt = (i) => [
       Math.round(center + (i - offset) * 463),
-      Math.round((height / 100) * model.position + (i % 2 ? 72 : -72)),
+      Math.round(trackY + (i % 2 ? zigzag.rise : -zigzag.rise)),
     ];
     const points = model.rows.map((_, i) => pointAt(i));
     line(ctx, points, model.delay > 0 ? pointAt(-1) : null);
@@ -234,16 +348,15 @@ const Overlay = (() => {
       const [x, y] = points[i];
       if (x < -240 || x > width + 240) return;
       const revealed = i <= index;
-      const scale = index === i ? 1 + pop * 0.25 : 1;
-      node(ctx, x, y, 53 * scale, revealed ? model.color : '#969499');
+      const scale = index === i ? zigzag.bounce(pop) : 1;
+      node(ctx, x, y, zigzag.radius * scale, revealed ? model.color : '#969499');
       const final = revealed && i === model.rows.length - 1;
-      const text = row.label + ': ' + (revealed ? row.value : '?');
       label(
         ctx,
-        text,
+        zigzag.text(row, revealed),
         x,
-        y - 107,
-        ((49 * model.scale) / 100) * scale,
+        y - zigzag.labelLift,
+        zigzag.size(model) * scale,
         446,
         'center',
         final ? model.color : '#fff',
@@ -267,5 +380,5 @@ const Overlay = (() => {
     }
     ctx.restore();
   }
-  return { project, presets, widths, heightFor, schedule, sample, draw, clamp, round };
+  return { project, presets, widths, heightFor, schedule, sample, frameChanged, motionBounds, draw, clamp, round };
 })();

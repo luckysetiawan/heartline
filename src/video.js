@@ -23,8 +23,7 @@ const VideoOutput = (() => {
   // Write a valid single unchanged scanline on holds. Some players discard
   // the 7-byte shortcut entirely, including the hold after the last answer.
   const holdFrame = join(u32(17), u16(8), u32(0), u16(1), u16(0), bytes(1, 255, 0));
-  function animationFrame(out, rgba, prev, w) {
-    const pixels = new Uint32Array(rgba.buffer, rgba.byteOffset, rgba.length / 4);
+  function animationFrame(out, rgba, pixels, prev, { x, y, width: w }) {
     const view = new DataView(out.buffer);
     let first = 0,
       last = pixels.length;
@@ -34,7 +33,7 @@ const VideoOutput = (() => {
       while (last > first && pixels[last - 1] === prev[last - 1]) last--;
       first = Math.floor(first / w) * w;
       last = Math.ceil(last / w) * w;
-      view.setUint16(6, first / w);
+      view.setUint16(6, y + first / w);
       view.setUint16(8, 0);
       view.setUint16(10, (last - first) / w);
       view.setUint16(12, 0);
@@ -63,7 +62,9 @@ const VideoOutput = (() => {
         while (end > start && pixels[end - 1] === prev[end - 1]) end--;
         while (i < end && pixels[i] === prev[i]) i++;
       }
-      skip(i - start);
+      // Each changed scanline starts at a full-frame column. Unchanged
+      // scanlines still use the single empty run.
+      skip(i === end ? 0 : x + i - start);
       while (i < end) {
         if (prev && pixels[i] === prev[i]) {
           let same = i + 1;
@@ -96,6 +97,17 @@ const VideoOutput = (() => {
     out[p++] = 0;
     view.setUint32(0, p);
     return out.subarray(0, p);
+  }
+
+  // After encoding a keyframe, pack the moving rectangle in place. Each row
+  // is copied toward the start so unread pixels are never overwritten.
+  function cropPixels(pixels, stride, { x, y, width, height }) {
+    if (stride === width) return pixels.subarray(y * stride, (y + height) * stride);
+    for (let row = 0; row < height; row++) {
+      const start = (y + row) * stride + x;
+      pixels.copyWithin(row * width, start, start + width);
+    }
+    return pixels.subarray(0, width * height);
   }
 
   // A single video track with constant frame duration, no audio or edits.
@@ -342,6 +354,8 @@ const VideoOutput = (() => {
     canvas.width = width;
     const height = (canvas.height = Overlay.heightFor(width));
     const ctx = canvas.getContext('2d', { willReadFrequently: type !== 'mp4' });
+    const full = { x: 0, y: 0, width, height };
+    const bounds = (mov || vp9) && Overlay.motionBounds(ctx, project);
     const timing = Overlay.schedule(project);
     const count = Math.round(timing.duration * fps);
     const output = vp9 ? webm(width, height, count) : movie(width, height);
@@ -422,32 +436,53 @@ const VideoOutput = (() => {
         const t = i / fps,
           keyFrame = i % groupSize === 0;
         const state = Overlay.sample(project, timing, t);
-        const changed =
-          !previousState ||
-          state.offset !== previousState.offset ||
-          state.pop !== previousState.pop ||
-          state.index !== previousState.index;
-        if (changed) Overlay.draw(ctx, project, state);
+        const changed = Overlay.frameChanged(previousState, state);
+        let area = full;
+        if (changed) {
+          if (bounds && previousState && !(mov && keyFrame))
+            area = bounds.changes?.(previousState, state) ?? bounds;
+          // WebM keeps the static color and alpha from the preceding frame.
+          // Clear and redraw only the region whose channels will be updated.
+          const clip = vp9 && (area.width < width || area.height < height);
+          if (clip) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(area.x, area.y, area.width, area.height);
+            ctx.clip();
+          }
+          Overlay.draw(ctx, project, state);
+          if (clip) ctx.restore();
+        }
         previousState = state;
         if (mov) {
           if (!changed && !keyFrame) output.add(holdFrame, false);
           else {
-            const { data } = ctx.getImageData(0, 0, width, height);
-            output.add(animationFrame(buffer, data, keyFrame ? null : prev, width), keyFrame);
-            prev = new Uint32Array(data.buffer);
+            const { data } = ctx.getImageData(area.x, area.y, area.width, area.height);
+            const pixels = new Uint32Array(data.buffer, data.byteOffset, data.length / 4);
+            // Keep the last pixels of the whole track, even when a bounce
+            // updates just a few scanlines in the middle.
+            const offset = (area.y - bounds.y) * bounds.width;
+            const prior = keyFrame ? null : prev.subarray(offset, offset + pixels.length);
+            output.add(animationFrame(buffer, data, pixels, prior, area), keyFrame);
+            if (keyFrame) prev = cropPixels(pixels, width, bounds);
+            else if (area.height === bounds.height) prev = pixels;
+            else prev.set(pixels, offset);
           }
         } else {
           const init = { timestamp: timestamp(i), duration: timestamp(i + 1) - timestamp(i) };
           if (vp9) {
             // Carry unpremultiplied color and full-range alpha separately.
             if (changed) {
-              const image = ctx.getImageData(0, 0, width, height);
+              const image = ctx.getImageData(area.x, area.y, area.width, area.height);
               const data = image.data;
-              for (let j = 3, k = 0; j < data.length; j += 4, k++) {
-                mask[k] = data[j];
-                data[j] = 255;
+              for (let row = 0, j = 3; row < area.height; row++) {
+                const start = (area.y + row) * width + area.x;
+                for (let k = start; k < start + area.width; k++, j += 4) {
+                  mask[k] = data[j];
+                  data[j] = 255;
+                }
               }
-              ctx.putImageData(image, 0, 0);
+              ctx.putImageData(image, area.x, area.y);
             }
             send(
               alphaEncoder,
@@ -474,7 +509,7 @@ const VideoOutput = (() => {
           }
           if ((i + 1) % groupSize === 0 || i + 1 === count) await finishGroup(i + 1);
         }
-        if (performance.now() - lastYield > 48) {
+        if (performance.now() - lastYield > 24) {
           report(i / count);
           await yieldTask();
           lastYield = performance.now();
