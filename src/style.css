@@ -674,12 +674,16 @@ input[type='range']::-moz-range-thumb {
 }
 /* The surface handles pointer intent while the native range keeps keyboard focus. */
 .range {
+  --shine: 0.45;
   position: relative;
   display: grid;
-  cursor: pointer;
+  cursor: grab;
   touch-action: pan-y pinch-zoom;
   -webkit-user-select: none;
   user-select: none;
+}
+.range:active {
+  cursor: grabbing;
 }
 .track {
   --position: calc(100% * var(--progress));
@@ -690,33 +694,23 @@ input[type='range']::-moz-range-thumb {
   height: 20px;
   pointer-events: none;
 }
-/* The ruler and the magnified portion behind the thumb share a tick pattern. */
+/* The fixed ruler and its reflection use the same step spacing. */
 .range .track::before, .range .glass::before {
+  --tick: calc(100% / var(--steps));
   content: '';
   position: absolute;
   background:
-    linear-gradient(to right, #6e6e73 1px, transparent 1px) center / 35px 18px repeat-x,
-    linear-gradient(to right, #a1a1a6 1px, transparent 1px) center / 7px 10px repeat-x,
-    linear-gradient(var(--border) 0 0) center / 100% 2px repeat-x;
-  background-position-x: calc(50% + var(--scroll, 0px));
+    linear-gradient(var(--ink) 0 0) right / 1px 100% no-repeat,
+    repeating-linear-gradient(to right, var(--ink) 0 1px, transparent 1px calc(5 * var(--tick))),
+    repeating-linear-gradient(to right, var(--muted) 0 1px, transparent 1px var(--tick)) center / 100% 10px no-repeat,
+    linear-gradient(#10101847 0 0) center / 100% var(--rail-height, 2px) no-repeat;
 }
-.track::before {
-  inset: 0 -14px;
-  -webkit-mask-image: linear-gradient(to right, transparent, black 18% 82%, transparent);
-  mask-image: linear-gradient(to right, transparent, black 18% 82%, transparent);
+.range .track::before {
+  inset: 1px 0;
   opacity: 0.7;
 }
 .track.held::before, input:focus-visible + .range .track::before {
   opacity: 1;
-}
-.track::after {
-  content: '';
-  position: absolute;
-  inset: 9px 0;
-  background: var(--ink);
-  border-radius: 99px;
-  transform-origin: left;
-  transform: scaleX(var(--progress));
 }
 .track .glass {
   z-index: 1;
@@ -726,6 +720,8 @@ input[type='range']::-moz-range-thumb {
   width: var(--thumb-width);
   height: var(--thumb-height);
   overflow: hidden;
+}
+.scrubber .glass {
   outline: 1px solid #1d1d1f40;
 }
 @supports (width: 1cqi) and (translate: 1px) {
@@ -734,19 +730,37 @@ input[type='range']::-moz-range-thumb {
     translate: calc(100cqi * var(--progress) - 50%) -50%;
   }
 }
-.track .glass::before {
+:where(.range) .glass {
+  background-color: #7c858d42;
+  box-shadow: inset 0 0 0 1px #f0f6ff26, inset 0 2px 4px #ffffff16,
+    inset 0 -2px 3px #d1e4ff17, 0 2px 5px #0003;
+}
+:where(.range .held) .glass {
+  background-color: #e9f3ff50;
+  box-shadow: inset 0 0 0 1px #f0f6ff30, inset 0 2px 5px #ffffff21,
+    inset 0 -2px 4px #d1e4ff26, 0 2px 4px #0004, 0 7px 14px #0004;
+}
+/* Magnify only the portion of the ruler beneath the glass. */
+.range .glass::before {
+  --rail-height: 1px;
   width: 100cqi;
-  height: 20px;
+  height: 18px;
   left: 50%;
   top: 50%;
   translate: calc(0% - var(--position)) -50%;
   transform-origin: var(--position) center;
   scale: 1.08;
-  opacity: 0.42;
+  opacity: 0.38;
 }
-.track.held .glass::before {
+.range .held .glass::before {
   mask-image: radial-gradient(17px 12px at var(--position) center, black 55%, transparent);
   opacity: 0.8;
+}
+.range .glass::after {
+  --light: clamp(5%, 14% + 64% * var(--progress) + 12% * var(--pull, 0), 95%);
+  background:
+    radial-gradient(42% 12% at var(--light) 0%, #fffc, #fff3 42%, transparent),
+    radial-gradient(42% 12% at calc(100% - var(--light)) 100%, #e2efffaa, #e2efff22 42%, transparent);
 }
 input:focus-visible + :is(.range, .track) .glass {
   outline: 2px solid var(--accent);
@@ -760,8 +774,13 @@ input:focus-visible + :is(.range, .track) .glass {
   --fill: linear-gradient(#ffffff38, transparent 65%), var(--ink);
 }
 .scrubber .track::after {
+  content: '';
+  position: absolute;
   inset: 0;
   background: var(--fill);
+  border-radius: 99px;
+  transform-origin: left;
+  transform: scaleX(var(--progress));
 }
 .expanded .track .glass {
   outline-color: #ffffff80;
@@ -1354,34 +1373,34 @@ progress::-moz-progress-bar {
   .range:hover .track::before {
     opacity: 1;
   }
+  :where(.range:hover .track:not(.held)) .glass {
+    background-color: color-mix(in srgb, #7c858d42, var(--ink) 7%);
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .glass, .track {
-    --settle: 0.3s cubic-bezier(0.22, 1.18, 0.36, 1);
-  }
   .glass {
+    --settle: 0.3s cubic-bezier(0.22, 1.18, 0.36, 1);
     --spring: 0.4s cubic-bezier(0.2, 1.55, 0.32, 1);
     --lift: scale var(--settle), transform var(--spring), background-color 0.18s, box-shadow 0.18s;
     transition: translate var(--settle), var(--lift);
   }
   .held > .glass {
     --spring: 0.085s ease-out;
-    --extension: calc(var(--pull, 0) * var(--limit));
+    --extension: calc(var(--pull, 0) * var(--stretch-limit));
     --stretch: max(var(--extension), -1 * var(--extension));
-    transform: translateX(calc(50% * var(--extension)))
+    transform: translateX(calc(var(--shift, 0%) * var(--extension)))
       scale(calc(1 + var(--stretch)), calc(1 - 0.32 * var(--stretch)));
+  }
+  [role='tablist'].held .glass {
+    --stretch-limit: 0.08;
+    --shift: 50%;
+    scale: 1.09 1.25;
   }
   .glass::after, .track::before {
     transition: opacity 0.18s;
   }
-  [role='tablist'] .glass {
-    --limit: 0.08;
-  }
-  [role='tablist'].held .glass {
-    scale: 1.09 1.25;
-  }
-  /* Keep the playhead aligned with the current frame, even during a seek. */
-  [role='tablist'].sliding .glass, .track.held .glass, .scrubber .glass {
+  /* Keep each thumb centered on the selected value. */
+  [role='tablist'].sliding .glass, .track .glass {
     transition: var(--lift);
   }
   button.glass:active {
@@ -1405,28 +1424,19 @@ progress::-moz-progress-bar {
   .held #tab-timing {
     scale: calc(1 + 0.06 * max(0, var(--index) - 1));
   }
-  .track {
-    --scroll: calc(-35px * var(--progress));
-  }
-  .track .glass {
-    --limit: 0.14;
-  }
-  .track .glass::before {
-    transition: translate var(--settle), transform-origin var(--settle), scale 0.2s, opacity 0.2s;
-  }
   .track.held .glass {
+    --stretch-limit: 0.14;
     scale: 1.32 1.3;
   }
-  .track.held .glass::before {
-    scale: 1.24 1.1;
+  .range .glass::before {
     transition: scale 0.2s, opacity 0.2s;
   }
-  .range .track:not(.held)::after {
-    transition: transform var(--settle);
+  .range .held .glass::before {
+    scale: 1.24 1.1;
   }
 }
 @supports not ((width: 1cqi) and ((backdrop-filter: blur(3px)) or (-webkit-backdrop-filter: blur(3px)))) {
-  .track .glass::before {
+  .range .glass::before {
     display: none;
   }
 }
@@ -1452,15 +1462,13 @@ progress::-moz-progress-bar {
     background: white;
     border: 1px solid currentColor;
   }
-  .track .glass::before, .glass::after {
+  .range .glass::before, .glass::after {
     display: none;
   }
-  .track::before {
+  .range .track::before {
     inset: 9px 0;
     background: none;
     border-top: 2px solid var(--border);
-    -webkit-mask-image: none;
-    mask-image: none;
   }
 }
 @media (forced-colors: active) {

@@ -304,7 +304,9 @@
   // Style and timing share the same range control presentation.
   function syncRange(input) {
     input.value = model[input.id];
-    input.nextElementSibling.style.setProperty('--progress', rangeProgress(input));
+    const range = input.nextElementSibling;
+    range.style.setProperty('--steps', Math.round((input.max - input.min) / (input.step || 1)));
+    range.style.setProperty('--progress', rangeProgress(input));
     const unit = ['position', 'scale'].includes(input.id) ? '%' : ' s';
     $('output[for=' + input.id + ']').textContent = input.value + unit;
   }
