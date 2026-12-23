@@ -191,17 +191,16 @@ footer a {
   min-height: 44px;
   text-decoration: none;
 }
-.signature {
-  color: var(--ink);
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  text-transform: uppercase;
+.signature img {
+  width: 7em;
+  height: auto;
+  filter: brightness(0.12);
 }
 footer a:hover {
   color: var(--ink);
 }
-.signature:hover {
-  color: var(--accent);
+.signature:hover img {
+  opacity: 0.7;
 }
 
 /* Preview. All controls stay outside the canvas drawing surface. */
