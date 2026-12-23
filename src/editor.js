@@ -671,8 +671,9 @@
       const w = +resolution.value;
       const full = w === widths.fullHD;
       const threshold = (selected === 'mov' ? 25 : 60) * (full ? 1 : 2);
+      const longExport = preview.timing.duration >= threshold;
       let hint = hints[selected];
-      if (preview.timing.duration >= threshold) {
+      if (longExport) {
         hint += ' Long exports can use a lot of memory.';
         if (full) hint += ' Choose HD to reduce memory use.';
       }
@@ -681,6 +682,7 @@
       button.disabled = true;
       const supported = await VideoOutput.supported(selected, w);
       if (format.value !== selected || +resolution.value !== w || !button.isConnected) return;
+      $('#format-info').classList.toggle('warning', longExport || !supported);
       if (!supported)
         $('#format-info').textContent =
           'This browser can\'t encode that format at this resolution. Choose MOV or try another browser.';
