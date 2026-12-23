@@ -159,9 +159,12 @@ function createPreview({ getProject, notify, $, all }) {
     else play();
   };
   // The fixed preview leaves the grid and shortens the page on phones.
-  let editorScrollY;
-  function expand() {
-    if (!document.body.classList.contains('expanded')) editorScrollY = window.scrollY;
+  let editorScrollY, previewOpener;
+  function expand(event) {
+    if (!document.body.classList.contains('expanded')) {
+      editorScrollY = window.scrollY;
+      previewOpener = event.currentTarget;
+    }
     const expanded = document.body.classList.toggle('expanded');
     const button = $('#expand');
     button.innerHTML = icon(expanded ? 'shrink' : 'expand');
@@ -171,16 +174,16 @@ function createPreview({ getProject, notify, $, all }) {
     $('header').inert = expanded;
     $('footer').inert = expanded;
     if (!expanded) window.scrollTo(0, editorScrollY);
+    // Rotation can hide the compact preview shortcut while the preview is open.
+    const focusTarget = !expanded && previewOpener.getClientRects().length ? previewOpener : button;
+    focusTarget.focus({ preventScroll: true });
   }
-  $('#expand').onclick = expand;
-  $('#quick-preview').onclick = () => {
-    expand();
-    $('#expand').focus({ preventScroll: true });
-  };
+  $('#expand').onclick = $('#quick-preview').onclick = expand;
   const previewObserver = new IntersectionObserver(
     (entries) => {
       const entry = entries[entries.length - 1];
-      $('header').classList.toggle('offscreen-preview', entry.intersectionRatio < 0.6);
+      if (!document.body.classList.contains('expanded'))
+        $('.tabs').classList.toggle('offscreen-preview', entry.intersectionRatio < 0.6);
       // The shortcut appears early, but keep painting any visible part of the canvas.
       const wasVisible = visible;
       visible = entry.isIntersecting;
@@ -273,6 +276,9 @@ function createPreview({ getProject, notify, $, all }) {
     showRow,
     resetPreview,
     updateTiming,
+    get hasBackground() {
+      return background !== 'transparent';
+    },
     get timing() {
       return timing;
     },

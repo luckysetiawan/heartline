@@ -7,49 +7,69 @@ const Overlay = (() => {
   const height = heightFor(width);
   const center = width / 2;
   const presets = {
-    heart: { color: '#ff3979', position: 30, showTitle: true },
-    vertical: { color: '#ffd400', position: 28, showTitle: false },
-    zigzag: { color: '#fb1438', position: 52, showTitle: true },
+    heart: { color: '#ff3979', position: 30 },
+    vertical: { color: '#ffd400', position: 28 },
+    zigzag: { color: '#fb1438', position: 52 },
   };
   const examples = [
-    ['Gender', 'Male', 'heart', 'Male, Female, Nonbinary'],
-    ['Age', '25', 'cake', '21, 23, 24, 25, 27, 29, 30, 36, 42, 65'],
-    [
-      'Height',
-      '183 cm',
-      'ruler',
-      '155 cm, 163 cm, 172 cm, 178 cm, 180 cm, 183 cm, 191 cm, 205 cm',
-    ],
-    ['Weight', '75 kg', 'weight', '52 kg, 60 kg, 68 kg, 72 kg, 75 kg, 80 kg, 90 kg'],
+    ['Gender', 'Female', 'heart', 'Male, Female'],
+    ['Age', '22', 'cake', '18–65'],
+    ['Height', '150 cm', 'ruler', '150–200 cm'],
+    ['Weight', '45 kg', 'weight', '40–120 kg'],
     [
       'Job',
-      'Architect',
+      'Advocate',
       'work',
-      'Pilot, DJ, Architect, Chef, Doctor, Content creator, Barista, Detective, Astronaut, Unemployed',
+      [
+        'Accountant, Actor, Advocate, Animator, Architect, Artist, Astronaut, Author, Baker, Barista',
+        'Carpenter, Chef, Civil engineer, Coach, Content creator, Counselor, Dentist, Detective, DJ, Doctor',
+        'Electrician, Entrepreneur, Farmer, Fashion designer, Filmmaker, Firefighter, Florist',
+        'Graphic designer, Journalist, Librarian, Mechanic, Missionary, Musician, Nurse, Paramedic',
+        'Pastor, Pharmacist, Photographer, Pilot, Police officer, Professor, Psychologist, Researcher',
+        'Social worker, Software developer, Teacher, Translator, Unemployed, Veterinarian, Youth leader',
+      ].join(', '),
     ],
     [
       'Nationality',
-      'Italian',
+      'Indonesian',
       'globe',
-      'Italian, Japanese, Brazilian, Indonesian, Dutch, Korean, Australian, Thai, French',
+      [
+        'American, Argentine, Australian, Austrian, Belgian, Brazilian, British, Cambodian, Canadian',
+        'Chilean, Chinese, Colombian, Costa Rican, Danish, Dutch, Egyptian, Ethiopian, Filipino, Finnish',
+        'French, German, Ghanaian, Greek, Indian, Indonesian, Irish, Italian, Jamaican, Japanese, Kenyan',
+        'Korean, Lebanese, Malaysian, Mexican, Moroccan, Nepalese, New Zealander, Nigerian, Norwegian',
+        'Peruvian, Polish, Portuguese, Romanian, Singaporean, South African, Spanish, Sri Lankan',
+        'Swedish, Swiss, Thai, Turkish, Ugandan, Ukrainian, Vietnamese, Zimbabwean',
+      ].join(', '),
     ],
-    [
-      'Status',
-      'Single',
-      'ring',
-      'Single, Divorced, It\'s complicated, Secretly engaged, Just ghosted',
-    ],
-    ['First letter', 'J', 'letter', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').join(', ')],
+    ['Status', 'Single', 'ring', "Single, Divorced, It's complicated, Widowed, Single parent"],
+    ['First letter', 'A', 'letter', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').join(', ')],
   ];
   const extraFields = [
     [
       'Personality',
-      'Romantic',
+      'Extroverted',
       'heart',
-      'Romantic, Shy, Chaotic, Funny, Confident, Introverted',
+      [
+        'Adventurous, Affectionate, Ambitious, Calm, Caring, Chaotic, Cheerful, Compassionate',
+        'Confident, Creative, Curious, Dependable, Easygoing, Encouraging, Extroverted, Faithful',
+        'Friendly, Funny, Generous, Gentle, Honest, Humble, Introverted, Kind, Loyal, Optimistic',
+        'Patient, Playful, Prayerful, Reflective, Romantic, Shy, Spontaneous, Thoughtful, Witty',
+      ].join(', '),
     ],
-    ['Hobby', 'Cooking', 'star', 'Cooking, Gaming, Knitting, Hiking, Singing, Sleeping'],
-    ['Compatibility', '83%', 'ring', '5%, 32%, 50%, 71%, 83%, 98%, 100%'],
+    [
+      'Hobby',
+      'Photography',
+      'star',
+      [
+        'Badminton, Baking, Basketball, Bible study, Birdwatching, Board games, Camping, Chess',
+        'Choir, Cooking, Crochet, Cycling, Dancing, Drawing, Fishing, Gaming, Gardening, Guitar',
+        'Hiking, Journaling, Knitting, Learning languages, Painting, Photography, Piano, Picnics',
+        'Pottery, Reading, Running, Sewing, Singing, Sleeping, Soccer, Stargazing, Swimming',
+        'Table tennis, Tennis, Traveling, Video editing, Volunteering, Woodworking, Writing',
+      ].join(', '),
+    ],
+    ['Compatibility', '99%', 'ring', '0–100%'],
   ];
   function project(preset = 'heart') {
     const zigzag = preset === 'zigzag';
@@ -67,6 +87,7 @@ const Overlay = (() => {
     const interval = { heart: 2, vertical: 4, zigzag: 1.8 }[preset];
     return {
       title: zigzag ? 'Your Next Relationship' : 'My Next Relationship',
+      showTitle: true,
       preset,
       ...presets[preset],
       scale: 100,

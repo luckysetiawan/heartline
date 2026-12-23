@@ -17,14 +17,26 @@
   --visible-height: 100vh;
   --portrait-ratio: calc(9 / 16);
   --usable-height: calc(var(--small-height) - var(--safe-top) - var(--safe-bottom));
-  --bar: clamp(84px, var(--small-height) * 0.115, 108px);
-  --gutter: clamp(20px, var(--small-height) * 0.04, 64px);
-  --workspace: calc(var(--usable-height) - var(--bar) - 3 * var(--gutter));
-  --row: clamp(46px, (var(--workspace) - 158px) / 8, 74px);
-  --preview-width: clamp(240px, (var(--workspace) - 56px) * var(--portrait-ratio), 448px);
-  --page-width: min(65rem, max(82%, 46rem), 100% - 2 * (var(--safe-side) + 2rem));
-  --columns: minmax(0, 1fr) minmax(0, 0.85fr);
-  --gap: clamp(2rem, 8.8vw, 7rem);
+  --shared-max-width: 90rem;
+  --shared-inset: max(
+    16px,
+    min(10%, calc(12% - 16px)),
+    env(safe-area-inset-left, 0px),
+    env(safe-area-inset-right, 0px)
+  );
+  --shared-width: min(
+    var(--shared-max-width),
+    calc(100% - 2 * var(--shared-inset))
+  );
+  --title-size: clamp(1.875rem, min(9.6vw, 2rem + 2.4vw), 4.75rem);
+  --header-top: 24px;
+  --header-bottom: 20px;
+  --workspace-top: clamp(24px, var(--small-height) * 0.0325, 30px);
+  --row: clamp(48px, var(--usable-height) * 0.075, 56px);
+  /* On short phones leave room for the tabs and first answer. */
+  --preview-width: clamp(110px,
+    min(50vw, var(--usable-height) * 0.235, var(--usable-height) * 0.36 - 100px),
+    320px);
   --rim: inset 0 0 0 1px #ffffffb3, inset 0 1px 3px white,
     0 1px 3px #301c2414, 0 2px 6px #301c240a;
   -webkit-text-size-adjust: 100%;
@@ -76,7 +88,7 @@ button, a.button {
   background: none;
   border: 0;
   padding: 0;
-  min-height: 36px;
+  min-height: 44px;
   cursor: pointer;
   font-size: 15px;
   font-weight: 500;
@@ -102,7 +114,7 @@ button:disabled, input:disabled {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.bar, nav, .line, .preview-tools, .playback, .swatches, .privacy, footer, footer a {
+nav, .line, .preview-tools, .playback, .swatches, .privacy, footer {
   display: flex;
   align-items: center;
 }
@@ -125,64 +137,103 @@ button:disabled, input:disabled {
   background: var(--ink);
 }
 
-/* The heading and controls share the same columns as the workspace. */
-header, main, footer {
-  width: var(--page-width);
+/* Shared portfolio and calculator frame. */
+html {
+  scrollbar-gutter: stable;
+  scroll-padding-block: calc(var(--safe-top) + 72px) calc(var(--safe-bottom) + 20px);
+}
+.shared-container {
+  width: var(--shared-width);
   margin-inline: auto;
+  box-sizing: border-box;
 }
-header, main {
-  display: grid;
-  grid-template-columns: var(--columns);
-  column-gap: var(--gap);
-}
-header {
-  padding-top: calc(var(--safe-top) + var(--gutter));
-  min-height: calc(var(--safe-top) + var(--gutter) + var(--bar));
+.app-header {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  column-gap: 8px;
+  padding-block: calc(var(--safe-top) + var(--header-top)) var(--header-bottom);
+  border-bottom: 1px solid var(--line);
+  font-size: 0.875rem;
 }
 h1 {
-  display: flex;
-  align-items: center;
-  gap: 0.18em;
-  font-size: clamp(2.5rem, min(4.9vw, var(--small-height) * 0.073), 3.95rem);
+  flex-basis: 100%;
+  font-size: var(--title-size);
   font-weight: 550;
   line-height: 1.06;
   letter-spacing: -0.06em;
+  overflow-wrap: anywhere;
 }
-h1 img {
-  width: 0.92em;
-  height: 0.92em;
-}
-.intro p {
-  margin-top: 0.45rem;
-  font-size: 1.06rem;
+.byline, footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 0.375em;
   color: var(--muted);
-  text-wrap: pretty;
+  text-decoration: none;
 }
-.bar {
-  justify-content: center;
+.byline {
+  gap: 0.25em;
+  justify-self: start;
+}
+.header-actions {
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: clamp(12px, 2.2vw, 32px);
+}
+.header-actions button {
+  gap: 0.375em;
+  min-width: 44px;
+}
+.header-actions .primary {
+  font-size: 0.875rem;
+}
+.header-actions button:not(.primary) {
+  font-size: inherit;
+  color: var(--muted);
+}
+.header-actions .icon {
+  width: 1.25em;
+  height: 1.25em;
+  stroke-width: 1.65;
+}
+.header-actions button:not(.primary):hover, .byline:hover, footer a:hover {
+  color: var(--accent);
 }
 #quick-preview {
   display: none;
 }
-nav {
-  gap: clamp(16px, 2vw, 30px);
-  white-space: nowrap;
-}
-nav button:not(.primary) {
-  color: var(--muted);
-  min-height: 44px;
-}
-nav button:not(.primary):hover {
-  color: var(--ink);
-}
-main {
-  min-height: calc(var(--workspace) + 2 * var(--gutter) + var(--safe-bottom));
-  padding-block: var(--gutter) calc(var(--gutter) + var(--safe-bottom));
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
+  row-gap: 18px;
+  padding-block: var(--workspace-top) clamp(48px, 6vw, 96px);
 }
 .editor {
-  order: -1;
+  min-width: 0;
+  container-type: inline-size;
+}
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: sticky;
+  top: var(--safe-top);
+  z-index: 3;
+  padding-block: 6px;
+  background: var(--paper);
+}
+.tabs [role='tablist'] {
+  flex: 1;
+  min-width: 0;
+}
+.offscreen-preview #quick-preview {
+  display: inline-flex;
+  flex: none;
+  width: 44px;
 }
 .privacy {
   margin-top: 0.75rem;
@@ -196,36 +247,20 @@ main {
   height: 1.1em;
 }
 footer {
+  flex-wrap: wrap;
   border-top: 1px solid var(--line);
-  padding-block: 2rem calc(2rem + var(--safe-bottom));
-  gap: 1rem;
-  color: var(--muted);
-  font-size: 0.91rem;
-}
-footer a {
-  gap: 0.5rem;
-  min-height: 44px;
-  text-decoration: none;
-}
-.signature img {
-  width: 7em;
-  height: auto;
-}
-footer a:hover {
-  color: var(--ink);
-}
-.signature:hover img {
-  opacity: 0.7;
+  padding-block: 24px calc(24px + var(--safe-bottom));
+  gap: 8px;
+  font-size: 0.875rem;
 }
 
 /* Preview. All controls stay outside the canvas drawing surface. */
 .preview {
-  position: sticky;
-  top: calc(var(--safe-top) + var(--gutter));
   display: grid;
   justify-items: center;
 }
 .preview-inner {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   position: relative;
@@ -264,7 +299,7 @@ canvas {
 .preview-tools button {
   pointer-events: auto;
   padding-inline: 13px;
-  height: 36px;
+  height: 44px;
   font-size: 13px;
   border-radius: 20px;
   background: rgb(252 246 247 / 83%);
@@ -284,7 +319,7 @@ canvas {
   width: 13px;
 }
 #expand {
-  width: 36px;
+  width: 44px;
   padding: 0;
 }
 #background-options {
@@ -333,8 +368,8 @@ canvas {
 #play {
   --progress: 0.25;
   position: relative;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   flex: none;
   color: var(--ink);
 }
@@ -343,8 +378,8 @@ canvas {
   height: 16px;
 }
 #restart {
-  width: 32px;
-  margin-right: -6px;
+  width: 44px;
+  flex: none;
 }
 .scrubber {
   --thumb-width: 24px;
@@ -352,14 +387,14 @@ canvas {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   flex: 1;
-  min-width: 28px;
+  min-width: 44px;
 }
 /* The native playhead receives all input, including dragging and keyboard seeks. */
 #timeline, .scrubber .track {
   grid-area: 1 / 1;
 }
 #timeline {
-  height: 40px;
+  height: 44px;
 }
 .expanded {
   overflow: hidden;
@@ -452,7 +487,7 @@ span.glass {
   position: relative;
   min-height: 44px;
   border-radius: 99px;
-  font-size: 0.92rem;
+  font-size: min(0.92rem, 7.5cqi);
   font-weight: 400;
   color: var(--muted);
 }
@@ -471,7 +506,7 @@ span.glass {
 }
 .row {
   display: grid;
-  grid-template-columns: 26px 34% minmax(0, 1fr) 32px;
+  grid-template-columns: 44px 34% minmax(0, 1fr) 44px;
   align-items: center;
   gap: 10px;
   min-height: var(--row);
@@ -485,7 +520,6 @@ span.glass {
 .handle {
   touch-action: none;
   cursor: grab;
-  margin-left: -6px;
 }
 .handle .icon {
   width: 16px;
@@ -497,7 +531,7 @@ span.glass {
   justify-content: flex-start;
   gap: 10px;
   min-width: 0;
-  min-height: 40px;
+  min-height: 44px;
   text-align: left;
 }
 .row-label span, .time-row .jump span {
@@ -556,7 +590,7 @@ input[type='text'], input[type='number'], select, textarea {
   transition: background-color 150ms, border-color 150ms;
 }
 .row input {
-  height: 40px;
+  height: 44px;
   background: transparent;
   border-color: transparent;
   color: var(--muted);
@@ -635,38 +669,48 @@ output, .duration {
   font-variant-numeric: tabular-nums;
 }
 .swatches {
-  gap: clamp(7px, 2vw, 16px);
-  margin: 14px 4px 0;
+  justify-content: space-between;
+  margin: 8px 0 0;
 }
 .swatches button, .custom-color {
-  width: clamp(26px, 7.5vw, 32px);
-  min-height: 0;
-  aspect-ratio: 1;
-  border-radius: 50%;
+  position: relative;
+  width: 44px;
+  height: 44px;
   color: var(--ink);
-  background: var(--swatch);
+}
+.swatches button::before, .custom-color::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: var(--swatch, var(--paper));
+}
+.swatches .icon {
+  position: relative;
 }
 .swatches button[aria-label='Black'] {
   color: var(--paper);
 }
-.swatches [aria-pressed='true'], .custom-color.active {
+.swatches [aria-pressed='true']::before, .custom-color.active::before {
   box-shadow: 0 0 0 3px var(--paper), 0 0 0 4.5px var(--accent);
 }
 .swatches [aria-pressed='false'] .icon {
   display: none;
 }
 .custom-color {
-  position: relative;
   display: grid;
   place-items: center;
+  cursor: pointer;
+}
+.custom-color:not(.active)::before {
   background: var(--paper);
-  color: var(--ink);
+}
+.custom-color::before {
   border: 1px solid var(--border);
 }
 .custom-color.active {
   color: var(--paper);
   color: contrast-color(var(--swatch));
-  background: var(--swatch);
 }
 #color {
   position: absolute;
@@ -684,7 +728,7 @@ input[type='range'] {
   margin: 0;
   opacity: 0;
   appearance: none;
-  height: 32px;
+  height: 44px;
   display: block;
   cursor: pointer;
 }
@@ -817,6 +861,7 @@ input:focus-visible + :is(.range, .track) .glass {
   transform: scaleX(var(--progress));
 }
 .switch-target {
+  min-height: 44px;
   --knob: 24px;
   --travel: 16px;
   --glass-tint: 78%;
@@ -864,14 +909,14 @@ input:focus-visible + :is(.range, .track) .glass {
   gap: 6px;
 }
 .time-row .jump {
-  min-width: 0;
+  min-width: 44px;
   text-align: left;
   justify-content: flex-start;
   font-weight: 400;
 }
 .time-row input {
   width: 78px;
-  height: 38px;
+  height: 44px;
   padding: 0 6px 0 10px;
 }
 
@@ -911,7 +956,7 @@ dialog::backdrop {
   backdrop-filter: blur(5px);
 }
 #close {
-  width: 36px;
+  width: 44px;
   background: var(--selected);
 }
 dialog p, dialog li {
@@ -931,6 +976,10 @@ dialog .primary {
   width: 100%;
   min-height: 46px;
   margin-top: 20px;
+}
+#leave {
+  width: 100%;
+  color: var(--accent);
 }
 dialog input, dialog select, dialog textarea {
   margin-top: 8px;
@@ -1001,104 +1050,49 @@ progress::-moz-progress-bar {
   text-underline-offset: 3px;
 }
 
-/* Compact laptops */
-@media (min-width: 801px) and (max-height: 830px) {
+/* Use the same grid on rotated phones when a portrait preview fits beside the editor. */
+@media (min-width: 960px), (min-width: 760px) and (max-height: 600px) {
   :root {
-    --gutter: 24px;
+    --header-top: clamp(32px, var(--small-height) * 0.05, 64px);
+    --workspace-top: clamp(36px, var(--small-height) * 0.06, 72px);
+    /* Reserve the title, 44px attribution, divider and bottom breathing room. */
+    --workspace-height: calc(var(--usable-height) - var(--header-top) - var(--title-size) * 1.06
+      - 45px - var(--header-bottom) - var(--workspace-top) - 24px);
+    --row: clamp(48px, (var(--workspace-height) - 158px) / 8, 74px);
+    --preview-width: clamp(80px, (var(--workspace-height) - 60px) * var(--portrait-ratio), 448px);
+    scroll-padding-top: calc(var(--safe-top) + 16px);
   }
-  [role='tabpanel'] {
-    padding-top: 18px;
+  .app-header {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    font-size: 0.9375rem;
   }
-  .setting {
-    margin-top: 12px;
+  .header-actions {
+    grid-column: 2;
+    grid-row: 1 / 3;
   }
-  .setting .line {
-    margin-bottom: 2px;
+  .workspace {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: clamp(40px, 6vw, 110px);
   }
-  .options button, .timing-head {
-    padding-block: 8px;
+  .editor {
+    order: -1;
   }
-  .timing-head {
-    margin-top: 12px;
+  .preview {
+    position: sticky;
+    top: calc(var(--safe-top) + 16px);
   }
-  #times {
-    row-gap: 8px;
+  .tabs {
+    position: static;
+    padding-block: 0;
   }
-}
-@media (min-width: 801px) and (min-height: 601px) and (max-height: 710px) {
-  :root {
-    --bar: 74px;
-    --gutter: 14px;
-    --row: 46px;
-  }
-  h1 {
-    font-size: 2.5rem;
-  }
-  .intro p {
-    margin-top: 4px;
-    font-size: 1rem;
-  }
-  .tabs button {
-    min-height: 38px;
-  }
-  [role='tabpanel'] {
-    padding-top: 12px;
-  }
-  .setting, .field-actions, .privacy {
-    margin-top: 8px;
-  }
-  .setting input[type='range'] {
-    height: 26px;
-  }
-}
-@media (max-width: 1150px) {
-  :root {
-    --gap: clamp(44px, 20vw - 136px, 102px);
-  }
-  .intro p {
-    font-size: 0.95rem;
-  }
-  .bar {
-    justify-content: flex-end;
-  }
-  nav {
-    gap: 14px;
-  }
-  nav .primary {
-    padding-inline: 14px;
-  }
-  .row {
-    grid-template-columns: 24px 35% minmax(0, 1fr) 28px;
-    gap: 6px;
-  }
-  .row-label {
-    gap: 7px;
-  }
-  .row-label .icon:last-child {
+  .offscreen-preview #quick-preview {
     display: none;
   }
 }
 
-/* Phones and short landscape windows use one toolbar below the image. */
-@media (max-width: 800px), (max-height: 600px) {
-  :root {
-    --bar: 60px;
-    --row: 56px;
-    --gutter: 20px;
-  }
-  nav {
-    gap: 8px;
-  }
-  nav button:not(.primary) {
-    min-width: 44px;
-  }
-  nav .primary {
-    padding-inline: 16px;
-    font-size: 14px;
-  }
-  button, nav .primary, .row input, .time-row input, .time-row .jump, .row-label {
-    min-height: 44px;
-  }
+/* Keep playback and inspection tools together below smaller previews. */
+@media (max-width: 959px), (max-height: 760px) {
   .preview-inner {
     width: min(100%, 460px);
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1112,13 +1106,7 @@ progress::-moz-progress-bar {
   }
   .playback {
     margin: 0;
-    gap: 8px;
-  }
-  #play, #restart, #expand, #background, #close {
-    margin: 0;
-    width: 44px;
-    height: 44px;
-    padding: 0;
+    gap: 6px;
   }
   .preview-tools {
     grid-area: 2 / 2;
@@ -1130,6 +1118,8 @@ progress::-moz-progress-bar {
     box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+    width: 44px;
+    padding: 0;
   }
   .preview-tools .icon, #restart .icon {
     width: 20px;
@@ -1146,37 +1136,22 @@ progress::-moz-progress-bar {
   .expanded .preview-inner {
     width: min(100%, max(340px, var(--preview-width)));
   }
-  .row {
-    grid-template-columns: 44px 31% minmax(0, 1fr) 44px;
-    gap: 4px;
-    margin-inline: -12px;
-  }
-  .handle {
-    margin: 0;
-  }
-  .row input {
-    padding-inline: 8px;
-  }
-  .setting {
-    margin-top: 18px;
-  }
-  .setting .line {
-    margin-bottom: 2px;
-  }
-  .setting input[type='range'], #timeline {
-    height: 44px;
-  }
   .scrubber {
     --thumb-height: 20px;
   }
-  .swatches {
-    justify-content: space-between;
-    gap: 4px;
+}
+@media (max-width: 959px) {
+  .privacy {
+    justify-content: center;
+    text-align: center;
+    text-wrap: balance;
+  }
+  #fields {
+    padding-top: 4px;
   }
   .switch-target {
     --knob: 28px;
     --travel: 18px;
-    min-height: 44px;
   }
   .switch {
     height: 28px;
@@ -1185,222 +1160,140 @@ progress::-moz-progress-bar {
     height: 24px;
   }
 }
-/* Phones: title, preview, then controls. Keep actions available on scroll. */
-@media (max-width: 800px) {
+@media (min-width: 760px) and (max-height: 600px) {
   :root {
-    --page-width: min(34rem, 100% - 2 * (22px + var(--safe-side)));
-    --columns: minmax(0, 1fr);
-    --preview-width: clamp(172px, min(66vw, var(--usable-height) * 0.28), 320px);
-    scroll-padding-top: calc(var(--safe-top) + var(--bar) + 72px);
-    scroll-padding-bottom: calc(var(--safe-bottom) + 20px);
+    --header-top: 12px;
+    --header-bottom: 8px;
+    --workspace-top: 14px;
   }
-  header {
-    display: contents;
+}
+@media (min-width: 760px) and (max-width: 959px) and (max-height: 600px) {
+  .workspace {
+    column-gap: 24px;
   }
-  body::before {
-    content: '';
-    position: fixed;
-    inset: 0 0 auto;
-    height: var(--safe-top);
-    background: var(--paper);
-    z-index: 3;
-  }
-  .intro {
-    width: var(--page-width);
-    margin: auto;
-    padding-top: calc(var(--safe-top) + clamp(20px, var(--small-height) * 0.04, 40px));
-    text-align: center;
-  }
-  h1 {
-    justify-content: center;
-    font-size: clamp(2rem, min(10.5vw, var(--small-height) * 0.056), 3.5rem);
-  }
-  .intro p {
-    margin: 0.4rem auto 0;
-    text-wrap: balance;
-  }
-  .bar {
-    position: sticky;
-    top: var(--safe-top);
-    z-index: 3;
-    margin: auto;
-    padding-inline: calc((100% - var(--page-width)) / 2);
-    height: var(--bar);
-    background: var(--paper);
-  }
-  nav {
-    flex: 1;
-    gap: 18px;
-  }
-  nav button:not(.primary) {
-    font-size: 0.875rem;
-  }
-  nav .primary {
-    margin-left: auto;
-  }
-  .offscreen-preview #quick-preview {
-    display: inline-flex;
-    margin-right: auto;
-  }
-  .offscreen-preview nav {
-    flex: none;
-    gap: 6px;
-  }
-  .offscreen-preview nav button span {
-    display: none;
-  }
-  main {
-    row-gap: 18px;
-    min-height: 0;
-    padding-block: 8px 36px;
-  }
-  .preview {
-    position: static;
-  }
-  .editor {
-    order: 0;
-  }
-  .tabs {
-    position: sticky;
-    top: calc(var(--safe-top) + var(--bar));
-    z-index: 3;
-    margin-inline: -12px;
-    padding: 6px 12px;
-    background: var(--paper);
-  }
-  #fields {
-    padding-top: 4px;
-  }
-  .privacy {
-    justify-content: center;
-    text-align: center;
-    text-wrap: balance;
-  }
-  footer {
-    padding-block: 18px calc(18px + var(--safe-bottom));
+  .app-header {
     font-size: 0.875rem;
   }
 }
-@media (max-width: 510px) {
-  nav .primary .icon, .row-label .icon {
-    display: none;
+@media (min-width: 760px) and (max-height: 830px) {
+  [role='tabpanel'] {
+    padding-top: 18px;
+  }
+  .setting, .timing-head {
+    margin-top: 12px;
+  }
+  .setting .line {
+    margin-bottom: 2px;
+  }
+  .options button, .timing-head {
+    padding-block: 8px;
+  }
+  #times {
+    row-gap: 8px;
+  }
+}
+
+/* Controls adapt to their column, including at the two-column breakpoint. */
+@container (max-width: 304px) {
+  .playback {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 0;
+  }
+  #elapsed, #total, .scrubber {
+    grid-area: 1 / 2;
+  }
+  #elapsed, #total {
+    align-self: start;
+    font-size: 11px;
+    line-height: 1;
+    pointer-events: none;
+  }
+  #total {
+    justify-self: end;
+  }
+  .scrubber .track {
+    margin-top: 12px;
+  }
+}
+@container (max-width: 500px) {
+  .row {
+    gap: 4px;
+    grid-template-columns: 44px 32% minmax(0, 1fr) 44px;
   }
   .row-label {
-    font-size: 15px;
+    gap: 6px;
+  }
+  .row-label .icon:last-child {
+    display: none;
+  }
+  .row input {
+    padding-inline: 6px;
   }
   .options {
     gap: 8px;
   }
   .options svg {
-    width: 68px;
+    width: min(68px, 100%);
   }
   #times {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 10px;
   }
 }
-@media (max-width: 390px) {
-  :root {
-    --page-width: calc(100% - 2 * (16px + var(--safe-side)));
-  }
-  nav {
-    gap: 12px;
-  }
-  nav .primary {
-    padding-inline: 12px;
-    font-size: 13px;
-  }
-  .offscreen-preview nav {
-    gap: 0;
-  }
-  footer {
-    font-size: 0.8125rem;
-    gap: 6px;
-  }
-  footer a {
-    gap: 4px;
-  }
-  .playback {
-    gap: 4px;
-    font-size: 12px;
+@container (max-width: 400px) {
+  .row-label .icon {
+    display: none;
   }
   .row-label {
-    font-size: 14px;
+    font-size: 0.875rem;
   }
-}
-@media (max-width: 350px) {
-  .privacy {
-    font-size: 0.8125rem;
-  }
-  nav button span {
-    display: none;
-  }
-  nav .primary {
-    padding-inline: 8px;
-  }
-}
-
-/* Reserve a separate column for the preview on a rotated phone. */
-@media (min-width: 660px) and (max-height: 600px) {
-  :root {
-    --gutter: 14px;
-    --bar: 54px;
-    --preview-width: max(80px, (var(--workspace) - 56px) * var(--portrait-ratio));
-    --page-width: min(68rem, 100% - 2 * (24px + var(--safe-side)));
-    --columns: minmax(0, 1.15fr) minmax(0, 0.9fr);
-    --gap: 32px;
-    scroll-padding-top: 0;
-  }
-  header {
+  .swatches {
     display: grid;
-    min-height: calc(var(--bar) + var(--safe-top));
-    padding-top: var(--safe-top);
+    grid-template-columns: repeat(4, 44px);
   }
-  .intro, .bar, .tabs {
-    position: static;
-    width: auto;
-    padding: 0;
-    margin: 0;
-  }
-  .bar {
-    height: var(--bar);
-  }
-  nav, .offscreen-preview nav {
-    flex: 0 0 auto;
+}
+@container (max-width: 29rem) {
+  .header-actions {
     gap: 8px;
   }
-  nav button span, .offscreen-preview #quick-preview, .intro p, .row-label .icon {
+  .header-actions .primary {
+    padding-inline: 14px;
+  }
+  #export .icon, .export-detail {
     display: none;
   }
-  main {
-    padding-block: var(--gutter) calc(var(--gutter) + var(--safe-bottom));
+}
+@container (max-width: 23rem) {
+  .header-actions button:not(.primary) span {
+    display: none;
   }
-  .preview {
-    position: sticky;
-  }
-  .editor {
-    order: -1;
-  }
-  h1 {
-    justify-content: flex-start;
-    font-size: 1.75rem;
-  }
-  #times {
-    grid-template-columns: minmax(0, 1fr);
+  .header-actions {
+    gap: 4px;
   }
 }
-@media (min-width: 660px) and (max-width: 900px) and (max-height: 600px) {
-  :root {
-    --page-width: calc(100% - 2 * (14px + var(--safe-side)));
-    --columns: minmax(0, 1fr) minmax(288px, 1fr);
-    --gap: 20px;
+@media (max-width: 380px) {
+  .app-header, .header-actions {
+    column-gap: 0;
   }
-  .playback {
-    gap: 4px;
-    font-size: 12px;
+  .header-actions .primary {
+    padding-inline: 9px;
+    font-size: 0.8125rem;
   }
-  .options svg {
-    width: 64px;
+  .byline {
+    letter-spacing: -0.02em;
+  }
+  footer, .privacy {
+    font-size: 0.8125rem;
+  }
+}
+@media (max-width: 340px) {
+  .header-actions .primary {
+    padding-inline: 6px;
+  }
+  .byline {
+    gap: 0.125em;
+    letter-spacing: -0.03em;
   }
 }
 @media (hover: hover) {

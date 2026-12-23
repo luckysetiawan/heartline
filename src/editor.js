@@ -6,6 +6,8 @@
   const dialog = $('#dialog');
   const maxRows = 16;
   let model = Overlay.project();
+  const initialProject = JSON.stringify(model);
+  const defaultStatusOptions = model.rows.find((row) => row.label === 'Status')?.options;
   let toastTimer, downloadURL, abort, exampleUndo;
   const preview = createPreview({ getProject: () => model, notify, $, all });
   const { redraw, seekAfterEdit, pause, showRow, resetPreview } = preview;
@@ -238,6 +240,37 @@
       move(i, target);
     };
   }
+  // Only a standalone range uses numeric sampling. Lists keep their literal entries.
+  function choiceRange(options) {
+    const match = options.trim().match(/^(\d+)\s*[-–]\s*(\d+)\s*(cm|kg|%)?$/i);
+    if (!match) return null;
+    const [, start, end, unit = ''] = match;
+    const suffix = unit && unit !== '%' ? ' ' + unit.toLowerCase() : unit;
+    return { min: Number(start), max: Number(end), suffix };
+  }
+
+  function randomAnswer({ label, options }) {
+    const range = choiceRange(options);
+    if (range) {
+      const { min, max, suffix } = range;
+      const next = min + Math.floor(Math.random() * (max - min + 1));
+      return next + suffix;
+    }
+    const choices = options
+      .split(/[,\n]/)
+      .map((s) => s.trim().slice(0, 40))
+      .filter(Boolean);
+    if (!choices.length) return;
+    const draw = Math.random();
+    if (label === 'Status' && options === defaultStatusOptions) {
+      // Reserve half the draws for Single and split the rest evenly.
+      if (draw < 0.5) return 'Single';
+      const others = choices.filter((choice) => choice !== 'Single');
+      return others[Math.floor((draw * 2 - 1) * others.length)];
+    }
+    return choices[Math.floor(draw * choices.length)];
+  }
+
   function editRow(i) {
     const adding = i === model.rows.length;
     const row = model.rows[i] ?? {
@@ -253,10 +286,16 @@
         <label>Field label<input type="text" name="label" maxlength="22" required pattern=".*\\S.*" placeholder="Hobby" value="${esc(row.label)}" autofocus></label>
         <label>Answer<input type="text" name="answer" maxlength="40" placeholder="Cooking" value="${esc(row.value)}"></label>
         <label>Random choices<textarea name="options" maxlength="800" placeholder="Cooking, Gaming, Sleeping">${esc(row.options)}</textarea></label>
-        <p class="note">Separate answers with commas. Leave this list empty to keep your answer when you randomize.</p>
+        <p class="note">Separate choices with commas or enter one whole-number range, like 18–65, 150–200 cm, 40–120 kg or 0–100%. Answers can repeat. Leave blank to keep the current answer.</p>
         <button type="submit" class="primary">${adding ? 'Add field' : 'Save changes'}</button>
       </form>`,
     );
+    const options = $('#field-form textarea');
+    options.oninput = () => {
+      const range = choiceRange(options.value);
+      const invalid = range && (range.min > range.max || !Number.isSafeInteger(range.max + 1));
+      options.setCustomValidity(invalid ? 'Enter a valid range from the smaller number to the larger one.' : '');
+    };
     $('#field-form').onsubmit = (e) => {
       e.preventDefault();
       const data = new FormData(e.currentTarget);
@@ -279,17 +318,17 @@
   }
   $('#randomize').onclick = () => {
     const previous = new Map();
+    let hasChoices = false;
     for (const row of model.rows) {
-      const choices = row.options
-        .split(/[,\n]/)
-        .map((s) => s.trim().slice(0, 40))
-        .filter((s) => s && s !== row.value);
-      if (!choices.length) continue;
-      const next = choices[Math.floor(Math.random() * choices.length)];
+      const next = randomAnswer(row);
+      if (next === undefined) continue;
+      hasChoices = true;
+      if (next === row.value) continue;
       previous.set(row, { next, old: row.value });
       row.value = next;
     }
-    if (!previous.size) return notify('Click a field label to add more random choices.');
+    if (!hasChoices) return notify('Click a field label to add more random choices.');
+    if (!previous.size) return notify('The same answers came up again.');
     syncAnswers();
     showRow(2);
     notify('Answers randomized', () => {
@@ -608,6 +647,22 @@
     };
   });
 
+  // Check the current project on departure so undo and reset clear the warning.
+  for (const link of all('.portfolio-link')) {
+    link.onclick = (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (!preview.hasBackground && JSON.stringify(model) === initialProject) return;
+      event.preventDefault();
+      modal(
+        'Leave Heartline?',
+        `<p>Leaving for the portfolio will discard your edits and clear any preview media.</p>
+        <button id="stay" class="primary" autofocus>Keep editing</button>
+        <button id="leave">Discard and leave</button>`,
+      );
+      $('#stay').onclick = dismiss;
+      $('#leave').onclick = () => location.assign(link.href);
+    };
+  }
   $('#reset').onclick = () => {
     modal(
       'Reset overlay?',
@@ -625,8 +680,9 @@
   };
   $('#help').onclick = () => {
     modal(
-      'How to use Heartline',
+      'Help',
       `
+    <p>Create a personalized reveal animation for your video.</p>
     <ol>
       <li><strong>Set your answers.</strong> Type directly into the fields. Click a label to rename it or edit its random choices. Drag the dots to change the order.</li>
       <li><strong>Choose a style.</strong> Pick Hearts, the yellow Vertical track or the red Zigzag track. Each has optional example fields and timing. Adjust the title, color, size and position.</li>

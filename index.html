@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="only light" />
     <meta name="theme-color" content="#FCF6F7" />
-    <title>Heartline - Lucky Setiawan</title>
+    <title>Heartline · Lucky Setiawan</title>
     <meta
       name="description"
       content="Make a custom My Next Relationship reveal animation. Preview the timing and download a transparent overlay for your video."
@@ -19,33 +19,27 @@
     <script defer src="src/editor.js"></script>
   </head>
   <body id="editor">
-    <header>
-      <div class="intro">
-        <h1><img src="assets/heartline.svg" width="48" height="48" alt="" />Heartline</h1>
-        <p>Create a personalized reveal animation for your video.</p>
-      </div>
-      <div class="bar">
-        <button id="quick-preview">
-          <i data-icon="play"></i>
-          Preview
+    <header class="app-header shared-container">
+      <h1>Heartline</h1>
+      <a class="byline portfolio-link" href="https://luckysetiawan.github.io/" aria-label="by Lucky Setiawan, back to portfolio">
+        by Lucky Setiawan <span aria-hidden="true">↗</span>
+      </a>
+      <nav class="header-actions" aria-label="Editor actions">
+        <button id="help" title="Help" aria-label="Help">
+          <i data-icon="help"></i>
+          <span>Help</span>
         </button>
-        <nav aria-label="Editor actions">
-          <button id="help" title="How to use" aria-label="How to use">
-            <i data-icon="help"></i>
-            <span>How to use</span>
-          </button>
-          <button id="reset" title="Reset" aria-label="Reset">
-            <i data-icon="reset"></i>
-            <span>Reset</span>
-          </button>
-          <button id="export" class="primary">
-            <i data-icon="download"></i>
-            Export overlay
-          </button>
-        </nav>
-      </div>
+        <button id="reset" title="Reset" aria-label="Reset">
+          <i data-icon="reset"></i>
+          <span>Reset</span>
+        </button>
+        <button id="export" class="primary" aria-label="Export overlay">
+          <i data-icon="download"></i>
+          <span>Export<span class="export-detail"> overlay</span></span>
+        </button>
+      </nav>
     </header>
-    <main>
+    <main class="workspace shared-container">
       <section class="preview" aria-label="Animation preview">
         <div class="preview-inner">
           <div class="screen">
@@ -104,6 +98,9 @@
               Timing
             </button>
           </div>
+          <button id="quick-preview" aria-label="Preview" title="Preview">
+            <i data-icon="play"></i>
+          </button>
         </div>
         <section role="tabpanel" id="fields" aria-labelledby="tab-fields">
           <div id="rows"></div>
@@ -219,9 +216,9 @@
         <p class="privacy"><i data-icon="lock"></i>Your photos and videos stay on this device.</p>
       </section>
     </main>
-    <footer>
-      <a class="signature" href="https://luckysetiawan.github.io/">
-        <img src="assets/intro-name-mobile.svg" alt="Lucky Setiawan home" />
+    <footer class="shared-container">
+      <a class="portfolio-link" href="https://luckysetiawan.github.io/">
+        Back to portfolio <span aria-hidden="true">↗</span>
       </a>
       <a href="#editor">Back to editor <i data-icon="up"></i></a>
     </footer>
