@@ -8,6 +8,8 @@ function createPreview({ getProject, notify, $, all }) {
   canvas.height = Overlay.heightFor(canvas.width);
   const ctx = canvas.getContext('2d');
   const timeline = $('#timeline');
+  const controls = $('.playback');
+  const track = timeline.nextElementSibling;
   const elapsed = $('#elapsed');
   const playButton = $('#play');
   const menu = $('#background-options');
@@ -17,9 +19,9 @@ function createPreview({ getProject, notify, $, all }) {
   let timing;
   let playhead = 0;
   let playback;
-  let started, animation, pendingFrame;
+  let started, animation, pendingFrame, endTimer;
   let previousState;
-  let visible = true;
+  let visible = true, controlsVisible = true;
   let background = 'transparent';
 
   let mediaURL;
@@ -43,15 +45,18 @@ function createPreview({ getProject, notify, $, all }) {
     Overlay.draw(ctx, model, state);
     previousState = state;
   }
-  function draw() {
-    playhead = clamp(playhead, 0, timing.duration);
+  function updateControls() {
     timeline.value = playhead;
     const description = playhead.toFixed(1) + ' of ' + timing.duration + ' seconds';
     if (timeline.getAttribute('aria-valuetext') !== description)
       timeline.setAttribute('aria-valuetext', description);
     const label = timeLabel(playhead);
     if (elapsed.textContent !== label) elapsed.textContent = label;
-    timeline.nextElementSibling.style.setProperty('--progress', rangeProgress(timeline));
+    track.style.setProperty('--progress', rangeProgress(timeline));
+  }
+  function draw() {
+    playhead = clamp(playhead, 0, timing.duration);
+    if (controlsVisible || !playback || document.activeElement === timeline) updateControls();
     paint();
   }
   function syncVideo() {
@@ -60,10 +65,30 @@ function createPreview({ getProject, notify, $, all }) {
       if (Math.abs(video.currentTime - target) > 0.001) video.currentTime = target;
     }
   }
+  function currentTime() {
+    return endTimer == null ? playhead : clamp((performance.now() - started) / 1000, 0, timing.duration);
+  }
+  function cancelTick() {
+    cancelAnimationFrame(animation);
+    clearTimeout(endTimer);
+    endTimer = null;
+  }
+  function scheduleTick() {
+    // Keep following decoded video through buffering. Otherwise the clock
+    // can run without per-frame callbacks until the preview returns.
+    if (visible || controlsVisible || playback.followVideo || document.activeElement === timeline) {
+      animation = requestAnimationFrame(tick);
+    } else {
+      const remaining = started + timing.duration * 1000 - performance.now();
+      endTimer = setTimeout(() => tick(performance.now()), Math.ceil(remaining));
+    }
+  }
   function pause() {
     if (!playback) return;
+    playhead = currentTime();
     playback = null;
-    cancelAnimationFrame(animation);
+    cancelTick();
+    if (!controlsVisible) updateControls();
     video.pause();
     playButton.innerHTML = icon('play');
     playButton.setAttribute('aria-label', 'Play');
@@ -99,6 +124,7 @@ function createPreview({ getProject, notify, $, all }) {
   }
   function tick(now) {
     if (!playback) return;
+    endTimer = null;
     const before = playhead;
     if (playback.followVideo) {
       // Follow decoded footage through startup, seeking and buffering. Once
@@ -113,7 +139,7 @@ function createPreview({ getProject, notify, $, all }) {
     } else playhead = (now - started) / 1000;
     if (playhead !== before || !previousState) draw();
     if (playhead >= timing.duration) pause();
-    else animation = requestAnimationFrame(tick);
+    else scheduleTick();
   }
   function play() {
     if (playback) return pause();
@@ -136,7 +162,7 @@ function createPreview({ getProject, notify, $, all }) {
         if (error.name !== 'AbortError') notify('This video can\'t play in your browser.');
       });
     }
-    animation = requestAnimationFrame(tick);
+    scheduleTick();
   }
   video.onpause = () => {
     if (playback?.followVideo && video.paused && !video.ended && playhead < video.duration) pause();
@@ -172,7 +198,6 @@ function createPreview({ getProject, notify, $, all }) {
     button.setAttribute('aria-label', button.title);
     $('.editor').inert = expanded;
     $('header').inert = expanded;
-    $('footer').inert = expanded;
     if (!expanded) window.scrollTo(0, editorScrollY);
     // Rotation can hide the compact preview shortcut while the preview is open.
     const focusTarget = !expanded && previewOpener.getClientRects().length ? previewOpener : button;
@@ -181,17 +206,30 @@ function createPreview({ getProject, notify, $, all }) {
   $('#expand').onclick = $('#quick-preview').onclick = expand;
   const previewObserver = new IntersectionObserver(
     (entries) => {
-      const entry = entries[entries.length - 1];
-      if (!document.body.classList.contains('expanded'))
-        $('.tabs').classList.toggle('offscreen-preview', entry.intersectionRatio < 0.6);
-      // The shortcut appears early, but keep painting any visible part of the canvas.
       const wasVisible = visible;
-      visible = entry.isIntersecting;
-      if (visible && !wasVisible) paint();
+      const hadControls = controlsVisible;
+      for (const entry of entries) {
+        if (entry.target === controls) {
+          controlsVisible = entry.isIntersecting;
+        } else {
+          visible = entry.isIntersecting;
+          if (!document.body.classList.contains('expanded'))
+            $('.tabs').classList.toggle('offscreen-preview', entry.intersectionRatio < 0.6);
+        }
+      }
+      if (wasVisible === visible && hadControls === controlsVisible) return;
+      if (endTimer != null && (visible || controlsVisible)) {
+        cancelTick();
+        tick(performance.now());
+      } else {
+        if (visible && !wasVisible) paint();
+        if (controlsVisible && !hadControls) updateControls();
+      }
     },
     { threshold: [0, 0.6] },
   );
   previewObserver.observe($('.screen'));
+  previewObserver.observe(controls);
   document.addEventListener('keydown', (e) => {
     if ($('dialog[open]')) return;
     if (e.code === 'Space' && (e.target === document.body || e.target === timeline)) {
@@ -283,7 +321,7 @@ function createPreview({ getProject, notify, $, all }) {
       return timing;
     },
     get time() {
-      return playhead;
+      return currentTime();
     },
   };
 }

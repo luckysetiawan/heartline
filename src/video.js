@@ -23,24 +23,12 @@ const VideoOutput = (() => {
   // Write a valid single unchanged scanline on holds. Some players discard
   // the 7-byte shortcut entirely, including the hold after the last answer.
   const holdFrame = join(u32(17), u16(8), u32(0), u16(1), u16(0), bytes(1, 255, 0));
-  function animationFrame(out, rgba, pixels, prev, { x, y, width: w }) {
-    const view = new DataView(out.buffer);
-    let first = 0,
-      last = pixels.length;
-    if (prev) {
-      while (first < last && pixels[first] === prev[first]) first++;
-      if (first === last) return holdFrame;
-      while (last > first && pixels[last - 1] === prev[last - 1]) last--;
-      first = Math.floor(first / w) * w;
-      last = Math.ceil(last / w) * w;
-      view.setUint16(6, y + first / w);
-      view.setUint16(8, 0);
-      view.setUint16(10, (last - first) / w);
-      view.setUint16(12, 0);
-    }
-    view.setUint16(4, prev ? 8 : 0);
-    let p = prev ? 14 : 6;
-    function writeColor(i) {
+  function animationEncoder(ctx, bounds) {
+    // Retain only the moving rectangle, never a view into a full keyframe.
+    const history = new Uint32Array(bounds.width * bounds.height);
+    let out = zero(128 * 1024);
+    let p, first, last;
+    function writeColor(rgba, i) {
       const j = i * 4;
       out[p++] = rgba[j + 3];
       out[p++] = rgba[j];
@@ -55,16 +43,30 @@ const VideoOutput = (() => {
       }
       out[p++] = n + 1;
     }
-    for (let start = first; start < last; start += w) {
+    function writeRow(rgba, pixels, prev, start, x, y, w) {
       let i = start,
         end = start + w;
       if (prev) {
         while (end > start && pixels[end - 1] === prev[end - 1]) end--;
+        if (end === start) return;
         while (i < end && pixels[i] === prev[i]) i++;
       }
-      // Each changed scanline starts at a full-frame column. Unchanged
-      // scanlines still use the single empty run.
-      skip(i === end ? 0 : x + i - start);
+      if (first < 0) first = y;
+      // Reserve one worst-case scanline and any intervening empty runs.
+      const needed = p + 6 * w + 16 + (last < 0 ? 0 : 2 * (y - last - 1));
+      if (needed > out.length) {
+        const larger = zero(Math.max(needed, out.length * 2));
+        larger.set(out);
+        out = larger;
+      }
+      if (last >= 0) {
+        for (let row = last + 1; row < y; row++) {
+          out[p++] = 1;
+          out[p++] = 255;
+        }
+      }
+      last = y;
+      skip(x + i - start);
       while (i < end) {
         if (prev && pixels[i] === prev[i]) {
           let same = i + 1;
@@ -76,13 +78,13 @@ const VideoOutput = (() => {
           let run = 2;
           while (i + run < end && run < 127 && pixels[i] === pixels[i + run]) run++;
           out[p++] = 256 - run;
-          writeColor(i);
+          writeColor(rgba, i);
           i += run;
         } else {
           const mark = p++;
           const base = i;
           do {
-            writeColor(i++);
+            writeColor(rgba, i++);
           } while (
             i < end &&
             i - base < 127 &&
@@ -94,20 +96,44 @@ const VideoOutput = (() => {
       }
       out[p++] = 255;
     }
-    out[p++] = 0;
-    view.setUint32(0, p);
-    return out.subarray(0, p);
-  }
-
-  // After encoding a keyframe, pack the moving rectangle in place. Each row
-  // is copied toward the start so unread pixels are never overwritten.
-  function cropPixels(pixels, stride, { x, y, width, height }) {
-    if (stride === width) return pixels.subarray(y * stride, (y + height) * stride);
-    for (let row = 0; row < height; row++) {
-      const start = (y + row) * stride + x;
-      pixels.copyWithin(row * width, start, start + width);
-    }
-    return pixels.subarray(0, width * height);
+    return function encodeFrame({ x, y, width: w, height: h }, keyFrame) {
+      p = keyFrame ? 6 : 14;
+      first = last = -1;
+      // Canvas readbacks allocate fresh ImageData. Limit each to about 1 MiB
+      // at Full HD, while writing a single continuous QuickTime sample.
+      for (let top = y; top < y + h; top += 256) {
+        const rows = Math.min(256, y + h - top);
+        const { data } = ctx.getImageData(x, top, w, rows);
+        const pixels = new Uint32Array(data.buffer, data.byteOffset, data.length / 4);
+        const offset = (top - bounds.y) * bounds.width;
+        const prev = keyFrame ? null : history.subarray(offset, offset + pixels.length);
+        for (let row = 0; row < rows; row++) {
+          writeRow(data, pixels, prev, row * w, x, top + row, w);
+        }
+        if (!keyFrame) {
+          history.set(pixels, offset);
+        } else {
+          // Keyframes include the static title and margins outside the track.
+          const bottom = Math.min(top + rows, bounds.y + bounds.height);
+          for (let row = Math.max(top, bounds.y); row < bottom; row++) {
+            const start = (row - top) * w + bounds.x;
+            history.set(pixels.subarray(start, start + bounds.width), (row - bounds.y) * bounds.width);
+          }
+        }
+      }
+      if (first < 0) return holdFrame;
+      out[p++] = 0;
+      const view = new DataView(out.buffer);
+      view.setUint32(0, p);
+      view.setUint16(4, keyFrame ? 0 : 8);
+      if (!keyFrame) {
+        view.setUint16(6, first);
+        view.setUint16(8, 0);
+        view.setUint16(10, last - first + 1);
+        view.setUint16(12, 0);
+      }
+      return out.subarray(0, p);
+    };
   }
 
   // A single video track with constant frame duration, no audio or edits.
@@ -242,11 +268,14 @@ const VideoOutput = (() => {
     if (n < 16777216) return bytes(n >>> 16, n >>> 8, n);
     return u32(n);
   }
-  function element(id, ...data) {
-    const size = data.reduce((total, p) => total + p.length, 0);
+  function elementHeader(id, size) {
     const length =
       size < 127 ? bytes(128 + size) : size < 16383 ? u16(16384 + size) : u32(0x10000000 + size);
-    return join(integer(id), length, ...data);
+    return join(integer(id), length);
+  }
+  function element(id, ...data) {
+    const size = data.reduce((total, p) => total + p.length, 0);
+    return join(elementHeader(id, size), ...data);
   }
   const num = (id, n) => element(id, integer(n));
   const str = (id, s) => element(id, ascii(s));
@@ -288,20 +317,32 @@ const VideoOutput = (() => {
       cues = [];
     let position = info.length + tracks.length;
     const ms = (i) => Math.round((i * 1000) / fps);
+    const alphaId = num(0xee, 1);
     function addCluster(first, frames, alphas) {
-      const blocks = frames.map((data, offset) => {
+      // Only build headers here. Pass the original encoded color and alpha
+      // bytes straight to the Blob instead of copying them at each nesting level.
+      const parts = [num(0xe7, ms(first))];
+      let size = parts[0].length;
+      frames.forEach((data, offset) => {
         const i = first + offset;
-        const block = element(0xa1, bytes(0x81), u16(ms(i) - ms(first)), bytes(0), data);
-        const alpha = element(0x75a1, element(0xa6, num(0xee, 1), element(0xa5, alphas[offset])));
+        const block = join(elementHeader(0xa1, 4 + data.length), bytes(0x81), u16(ms(i) - ms(first)), bytes(0));
+        const alpha = alphas[offset];
+        const extra = join(alphaId, elementHeader(0xa5, alpha.length));
+        const more = elementHeader(0xa6, extra.length + alpha.length);
+        const additions = elementHeader(0x75a1, more.length + extra.length + alpha.length);
         const ref = i === first ? zero(0) : element(0xfb, u16(ms(i - 1) - ms(i)));
-        return element(0xa0, block, ref, alpha);
+        const between = join(ref, additions, more, extra);
+        const length = block.length + data.length + between.length + alpha.length;
+        const group = elementHeader(0xa0, length);
+        parts.push(group, block, data, between, alpha);
+        size += group.length + length;
       });
-      const cluster = element(0x1f43b675, num(0xe7, ms(first)), ...blocks);
-      clusters.push(new Blob([cluster]));
+      const cluster = new Blob([elementHeader(0x1f43b675, size), ...parts]);
+      clusters.push(cluster);
       cues.push(
         element(0xbb, num(0xb3, ms(first)), element(0xb7, num(0xf7, 1), num(0xf1, position))),
       );
-      position += cluster.length;
+      position += cluster.size;
     }
     function finish() {
       const cueList = element(0x1c53bb6b, ...cues);
@@ -341,7 +382,7 @@ const VideoOutput = (() => {
   function checkAbort(signal) {
     if (signal.aborted) throw signal.reason || new DOMException('Export canceled', 'AbortError');
   }
-  const yieldTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
   const timestamp = (i) => Math.round((i * 1e6) / fps);
 
   async function encode(project, type, width, signal, report) {
@@ -362,11 +403,16 @@ const VideoOutput = (() => {
     const frames = [], alphas = [], encoders = [];
     const groupSize = 2 * fps;
     let first = 0;
-    const buffer = mov ? zero(width * height * 6 + height * 4 + 16) : null;
+    const encodeAnimation = mov && animationEncoder(ctx, bounds);
     const mask = vp9 ? zero(width * height * 1.5).fill(128) : null;
-    let failure, avc, prev, previousState, stop;
+    let failure, avc, previousState, stop, resume;
     const stopped = new Promise((resolve) => { stop = resolve; });
+    function wakeQueue() {
+      resume?.();
+      resume = null;
+    }
     function closeEncoders() {
+      wakeQueue();
       stop();
       for (const encoder of encoders) {
         if (encoder.state !== 'closed') encoder.close();
@@ -385,6 +431,7 @@ const VideoOutput = (() => {
               Math.abs(chunk.timestamp - timestamp(index)) > 1000 ||
               (offset === 0 && chunk.type !== 'key')) {
             failure = new Error('Invalid video frame or missing keyframe');
+            wakeQueue();
             return;
           }
           const data = zero(chunk.byteLength);
@@ -399,9 +446,11 @@ const VideoOutput = (() => {
         },
         error(error) {
           failure = error;
+          wakeQueue();
           stop();
         },
       });
+      if ('ondequeue' in encoder) encoder.ondequeue = wakeQueue;
       encoders.push(encoder);
       encoder.configure(config);
       return encoder;
@@ -429,6 +478,9 @@ const VideoOutput = (() => {
     try {
       const colorEncoder = !mov && makeEncoder(frames);
       const alphaEncoder = vp9 && makeEncoder(alphas);
+      // Queue the next turn before doing the work so Safari's minimum timer
+      // delay runs during encoding, while input and painting get regular turns.
+      let nextTurn = nextTask();
       let lastYield = performance.now();
       for (let i = 0; i < count; i++) {
         checkAbort(signal);
@@ -455,19 +507,7 @@ const VideoOutput = (() => {
         }
         previousState = state;
         if (mov) {
-          if (!changed && !keyFrame) output.add(holdFrame, false);
-          else {
-            const { data } = ctx.getImageData(area.x, area.y, area.width, area.height);
-            const pixels = new Uint32Array(data.buffer, data.byteOffset, data.length / 4);
-            // Keep the last pixels of the whole track, even when a bounce
-            // updates just a few scanlines in the middle.
-            const offset = (area.y - bounds.y) * bounds.width;
-            const prior = keyFrame ? null : prev.subarray(offset, offset + pixels.length);
-            output.add(animationFrame(buffer, data, pixels, prior, area), keyFrame);
-            if (keyFrame) prev = cropPixels(pixels, width, bounds);
-            else if (area.height === bounds.height) prev = pixels;
-            else prev.set(pixels, offset);
-          }
+          output.add(changed || keyFrame ? encodeAnimation(area, keyFrame) : holdFrame, keyFrame);
         } else {
           const init = { timestamp: timestamp(i), duration: timestamp(i + 1) - timestamp(i) };
           if (vp9) {
@@ -502,16 +542,20 @@ const VideoOutput = (() => {
             ctx.globalCompositeOperation = 'source-over';
           }
           send(colorEncoder, new VideoFrame(canvas, init), keyFrame);
-          while (encoders.some((e) => e.encodeQueueSize > 4)) {
+          // Sleep until the native encoder frees a slot, including on cancellation.
+          let busy;
+          while ((busy = encoders.find((e) => e.encodeQueueSize > 4))) {
             if (failure) throw failure;
             checkAbort(signal);
-            await yieldTask();
+            if (busy.ondequeue) await new Promise((resolve) => { resume = resolve; });
+            else await nextTask();
           }
           if ((i + 1) % groupSize === 0 || i + 1 === count) await finishGroup(i + 1);
         }
-        if (performance.now() - lastYield > 24) {
+        if (performance.now() - lastYield >= 12) {
           report(i / count);
-          await yieldTask();
+          await nextTurn;
+          nextTurn = nextTask();
           lastYield = performance.now();
         }
       }

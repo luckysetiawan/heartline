@@ -114,11 +114,11 @@ button:disabled, input:disabled {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-nav, .line, .preview-tools, .playback, .swatches, .privacy, footer {
+nav, .line, .preview-tools, .playback, .swatches, .privacy {
   display: flex;
   align-items: center;
 }
-.line, .preview-tools, footer {
+.line, .preview-tools {
   justify-content: space-between;
 }
 .primary, a.primary {
@@ -165,17 +165,14 @@ h1 {
   letter-spacing: -0.06em;
   overflow-wrap: anywhere;
 }
-.byline, footer a {
+.byline {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  gap: 0.375em;
-  color: var(--muted);
-  text-decoration: none;
-}
-.byline {
   gap: 0.25em;
   justify-self: start;
+  color: var(--muted);
+  text-decoration: none;
 }
 .header-actions {
   margin-inline-start: auto;
@@ -199,7 +196,7 @@ h1 {
   height: 1.25em;
   stroke-width: 1.65;
 }
-.header-actions button:not(.primary):hover, .byline:hover, footer a:hover {
+.header-actions button:not(.primary):hover, .byline:hover {
   color: var(--accent);
 }
 #quick-preview {
@@ -210,7 +207,7 @@ h1 {
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   row-gap: 18px;
-  padding-block: var(--workspace-top) clamp(48px, 6vw, 96px);
+  padding-block: var(--workspace-top) calc(24px + var(--safe-bottom));
 }
 .editor {
   min-width: 0;
@@ -242,16 +239,9 @@ h1 {
   font-size: 0.875rem;
   line-height: 1.45;
 }
-.privacy .icon, footer .icon {
+.privacy .icon {
   width: 1.1em;
   height: 1.1em;
-}
-footer {
-  flex-wrap: wrap;
-  border-top: 1px solid var(--line);
-  padding-block: 24px calc(24px + var(--safe-bottom));
-  gap: 8px;
-  font-size: 0.875rem;
 }
 
 /* Preview. All controls stay outside the canvas drawing surface. */
@@ -1053,13 +1043,6 @@ progress::-moz-progress-bar {
 /* Use the same grid on rotated phones when a portrait preview fits beside the editor. */
 @media (min-width: 960px), (min-width: 760px) and (max-height: 600px) {
   :root {
-    --header-top: clamp(32px, var(--small-height) * 0.05, 64px);
-    --workspace-top: clamp(36px, var(--small-height) * 0.06, 72px);
-    /* Reserve the title, 44px attribution, divider and bottom breathing room. */
-    --workspace-height: calc(var(--usable-height) - var(--header-top) - var(--title-size) * 1.06
-      - 45px - var(--header-bottom) - var(--workspace-top) - 24px);
-    --row: clamp(48px, (var(--workspace-height) - 158px) / 8, 74px);
-    --preview-width: clamp(80px, (var(--workspace-height) - 60px) * var(--portrait-ratio), 448px);
     scroll-padding-top: calc(var(--safe-top) + 16px);
   }
   .app-header {
@@ -1072,6 +1055,11 @@ progress::-moz-progress-bar {
     grid-row: 1 / 3;
   }
   .workspace {
+    /* Reserve the title, optional byline row, divider and bottom breathing room. */
+    --workspace-height: calc(var(--usable-height) - var(--header-top) - var(--title-size) * 1.06
+      - var(--byline-height, 44px) - 1px - var(--header-bottom) - var(--workspace-top) - 24px);
+    --row: clamp(var(--row-min, 48px), (var(--workspace-height) - var(--fields-space, 158px)) / 8, 74px);
+    --preview-width: clamp(80px, (var(--workspace-height) - 60px) * var(--portrait-ratio), 448px);
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: clamp(40px, 6vw, 110px);
   }
@@ -1160,19 +1148,100 @@ progress::-moz-progress-bar {
     height: 24px;
   }
 }
-@media (min-width: 760px) and (max-height: 600px) {
+@media (min-width: 960px) {
+  :root {
+    --header-top: clamp(32px, var(--small-height) * 0.05, 64px);
+    --workspace-top: clamp(36px, var(--small-height) * 0.06, 72px);
+  }
+  .workspace {
+    /* The desktop height calculation already leaves room below the controls. */
+    padding-bottom: var(--safe-bottom);
+  }
+  /* Leave a little space after longer editors only when the page already overflows. */
+  body {
+    position: relative;
+  }
+  body::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: clamp(0px, 100% - var(--visible-height), 24px);
+  }
+}
+@media (min-width: 960px) and (height < 840px) and (not (display-mode: fullscreen)) {
+  :root {
+    --height-adjustment: max(0px, (840px - var(--small-height)) / 10);
+    --title-size: clamp(2.75rem, 2rem + 2.4vw, 4.75rem - 1.5 * var(--height-adjustment));
+    --header-top: clamp(12px, var(--small-height) * 0.05 - var(--height-adjustment), 64px);
+    --header-bottom: max(8px, 20px - var(--height-adjustment) / 2);
+    --workspace-top: clamp(14px, var(--small-height) * 0.06 - 1.25 * var(--height-adjustment), 72px);
+
+    /* Tabs, actions and privacy take about 116px. Ease the extra space
+       from 8px to 4px, then tighten the gaps once rows reach 45px. */
+    --row-min: 45px;
+    --fields-top: 10px;
+    --fields-fixed: calc(124px + var(--fields-top) - min(4px, var(--height-adjustment)));
+  }
+  .workspace {
+    --fields-gap: clamp(4px, (var(--workspace-height) - 8 * var(--row-min) - var(--fields-fixed)) / 2, 12px);
+    --fields-space: calc(var(--fields-fixed) + 2 * var(--fields-gap));
+  }
+  #fields {
+    padding-top: var(--fields-top);
+  }
+  .field-actions, .privacy {
+    margin-top: var(--fields-gap);
+  }
+}
+@media (min-width: 960px) and (max-height: 650px) and (not (display-mode: fullscreen)) {
+  :root {
+    --byline-height: 0px;
+    --workspace-top: clamp(14px, var(--small-height) * 0.5 - 280px, 36px);
+    --fields-top: 4px;
+  }
+  .workspace {
+    --fields-gap: 4px;
+  }
+  .app-header {
+    display: flex;
+    column-gap: 18px;
+  }
+  h1 {
+    flex-basis: auto;
+  }
+}
+@media (min-width: 760px) and (max-width: 959px) and (max-height: 600px) {
   :root {
     --header-top: 12px;
     --header-bottom: 8px;
     --workspace-top: 14px;
   }
-}
-@media (min-width: 760px) and (max-width: 959px) and (max-height: 600px) {
   .workspace {
     column-gap: 24px;
   }
   .app-header {
     font-size: 0.875rem;
+  }
+  /* Reuse the compact header on rotated phones. Keep two lines at larger text sizes. */
+  body {
+    container-type: inline-size;
+  }
+  h1 {
+    flex-basis: auto;
+  }
+  @container (min-width: 47rem) {
+    .app-header {
+      display: flex;
+      column-gap: 12px;
+    }
+    .workspace {
+      --byline-height: 0px;
+    }
+  }
+  @container (max-width: 41.5rem) {
+    .export-detail {
+      display: none;
+    }
   }
 }
 @media (min-width: 760px) and (max-height: 830px) {
@@ -1242,6 +1311,10 @@ progress::-moz-progress-bar {
   }
 }
 @container (max-width: 400px) {
+  .row {
+    /* Let the label grow with text size while keeping room for the answer. */
+    grid-template-columns: 44px clamp(32%, 4.6rem, 100% - 192px) minmax(0, 1fr) 44px;
+  }
   .row-label .icon {
     display: none;
   }
@@ -1251,6 +1324,23 @@ progress::-moz-progress-bar {
   .swatches {
     display: grid;
     grid-template-columns: repeat(4, 44px);
+  }
+}
+@container (max-width: 17rem) {
+  /* At enlarged text sizes, keep wrapped labels and drag distances in sync. */
+  #rows {
+    display: grid;
+    grid-auto-rows: 1fr;
+  }
+  .row-label span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+}
+@container (max-width: 288px) {
+  .row input {
+    padding-inline-end: 0;
   }
 }
 @container (max-width: 29rem) {
@@ -1283,7 +1373,7 @@ progress::-moz-progress-bar {
   .byline {
     letter-spacing: -0.02em;
   }
-  footer, .privacy {
+  .privacy {
     font-size: 0.8125rem;
   }
 }
