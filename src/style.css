@@ -1264,15 +1264,6 @@ progress::-moz-progress-bar {
       display: none;
     }
   }
-  @container (max-width: 17.5rem) {
-    .editor .row {
-      gap: 2px;
-      grid-template-columns: 44px 30% minmax(0, 1fr) 44px;
-    }
-    .editor .row input {
-      padding-inline: 2px;
-    }
-  }
 }
 @media (min-width: 760px) and (max-height: 830px), (min-width: 640px) and (max-height: 600px) {
   [role='tabpanel'] {
@@ -1371,6 +1362,16 @@ progress::-moz-progress-bar {
 @container (max-width: 288px) {
   .row input {
     padding-inline-end: 0;
+  }
+}
+@container (max-width: 17.5rem) {
+  /* Let the label wrap before the answer clips on narrow screens. */
+  .row {
+    gap: 2px;
+    grid-template-columns: 44px minmax(0, 30%) minmax(84px, 1fr) 44px;
+  }
+  .row input {
+    padding-inline: 2px;
   }
 }
 @container (max-width: 29rem) {
