@@ -374,6 +374,9 @@ canvas {
 .scrubber {
   --thumb-width: 24px;
   --thumb-height: 18px;
+  --glass-tint: 26%;
+  --pressed-tint: 12%;
+  --shine: 0.45;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   flex: 1;
@@ -385,6 +388,7 @@ canvas {
 }
 #timeline {
   height: 44px;
+  touch-action: pan-y pinch-zoom;
 }
 .expanded {
   overflow: hidden;
@@ -789,8 +793,10 @@ input[type='range']::-moz-range-thumb {
   height: var(--thumb-height);
   overflow: hidden;
 }
-.scrubber .glass {
-  outline: 1px solid var(--muted);
+:where(.scrubber) .glass {
+  outline: 1px solid var(--border);
+  -webkit-backdrop-filter: blur(1.5px) saturate(115%);
+  backdrop-filter: blur(1.5px) saturate(115%);
 }
 @supports (width: 1cqi) and (translate: 1px) {
   .track .glass {
@@ -824,8 +830,10 @@ input[type='range']::-moz-range-thumb {
   mask-image: radial-gradient(17px 12px at var(--position) center, black 55%, transparent);
   opacity: 0.8;
 }
-.range .glass::after {
+.range .glass::after, .scrubber .glass::after {
   --light: clamp(5%, 14% + 64% * var(--progress) + 12% * var(--pull, 0), 95%);
+}
+.range .glass::after {
   background:
     radial-gradient(42% 12% at var(--light) 0%, #fffc, #fff3 42%, transparent),
     radial-gradient(42% 12% at calc(100% - var(--light)) 100%, #f6dfe7aa, #f6dfe722 42%, transparent);
@@ -1041,7 +1049,7 @@ progress::-moz-progress-bar {
 }
 
 /* Use the same grid on rotated phones when a portrait preview fits beside the editor. */
-@media (min-width: 960px), (min-width: 760px) and (max-height: 600px) {
+@media (min-width: 960px), (min-width: 640px) and (max-height: 600px) {
   :root {
     scroll-padding-top: calc(var(--safe-top) + 16px);
   }
@@ -1056,8 +1064,9 @@ progress::-moz-progress-bar {
   }
   .workspace {
     /* Reserve the title, optional byline row, divider and bottom breathing room. */
-    --workspace-height: calc(var(--usable-height) - var(--header-top) - var(--title-size) * 1.06
-      - var(--byline-height, 44px) - 1px - var(--header-bottom) - var(--workspace-top) - 24px);
+    --header-content-height: calc(var(--title-size) * 1.06 + var(--byline-height, 44px));
+    --workspace-height: calc(var(--usable-height) - var(--header-top) - var(--header-content-height)
+      - 1px - var(--header-bottom) - var(--workspace-top) - 24px);
     --row: clamp(var(--row-min, 48px), (var(--workspace-height) - var(--fields-space, 158px)) / 8, 74px);
     --preview-width: clamp(80px, (var(--workspace-height) - 60px) * var(--portrait-ratio), 448px);
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1210,17 +1219,24 @@ progress::-moz-progress-bar {
     flex-basis: auto;
   }
 }
-@media (min-width: 760px) and (max-width: 959px) and (max-height: 600px) {
+@media (orientation: landscape) and (min-width: 640px) and (width < 960px) and (max-height: 600px) {
   :root {
-    --header-top: 12px;
-    --header-bottom: 8px;
-    --workspace-top: 14px;
+    --title-size: clamp(1.75rem, 4vw, 2.25rem);
+    --header-top: clamp(4px, 2svh, 12px);
+    --header-bottom: var(--header-top);
+    --workspace-top: clamp(12px, 3.25svh, 18px);
   }
   .workspace {
-    column-gap: 24px;
+    /* Give fields extra room on small phones while keeping playback usable. */
+    --column-gap: clamp(16px, 3vw, 28px);
+    column-gap: var(--column-gap);
+    grid-template-columns: minmax(min(17rem, 100% - 232px - var(--column-gap)), 1fr) minmax(0, 1fr);
   }
   .app-header {
     font-size: 0.875rem;
+  }
+  .header-actions {
+    gap: clamp(12px, 2.5vw, 24px);
   }
   /* Reuse the compact header on rotated phones. Keep two lines at larger text sizes. */
   body {
@@ -1229,13 +1245,13 @@ progress::-moz-progress-bar {
   h1 {
     flex-basis: auto;
   }
-  @container (min-width: 47rem) {
+  @container (min-width: 39rem) {
     .app-header {
       display: flex;
-      column-gap: 12px;
+      column-gap: 16px;
     }
     .workspace {
-      --byline-height: 0px;
+      --header-content-height: max(44px, var(--title-size) * 1.06);
     }
   }
   @container (max-width: 41.5rem) {
@@ -1243,8 +1259,22 @@ progress::-moz-progress-bar {
       display: none;
     }
   }
+  @container (max-width: 35rem) {
+    #export .icon {
+      display: none;
+    }
+  }
+  @container (max-width: 17.5rem) {
+    .editor .row {
+      gap: 2px;
+      grid-template-columns: 44px 30% minmax(0, 1fr) 44px;
+    }
+    .editor .row input {
+      padding-inline: 2px;
+    }
+  }
 }
-@media (min-width: 760px) and (max-height: 830px) {
+@media (min-width: 760px) and (max-height: 830px), (min-width: 640px) and (max-height: 600px) {
   [role='tabpanel'] {
     padding-top: 18px;
   }
@@ -1429,7 +1459,7 @@ progress::-moz-progress-bar {
   .switch + .glass {
     --spring: var(--settle);
   }
-  .switch-target:active .glass, input:active + .track .glass {
+  .switch-target:active .glass, :where(input:active) + .track .glass {
     scale: 1.16 1.18;
   }
   .tabs button {
@@ -1447,6 +1477,9 @@ progress::-moz-progress-bar {
   .track.held .glass {
     --stretch-limit: 0.14;
     scale: 1.32 1.3;
+  }
+  .scrubber .track.held .glass {
+    --shift: 50%;
   }
   .range .glass::before {
     transition: scale 0.2s, opacity 0.2s;

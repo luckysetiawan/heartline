@@ -498,8 +498,10 @@
     };
   }
 
-  function setupGlass(control, input) {
-    const surface = input ? control.firstElementChild : control;
+  // Only settings sliders delegate value changes to their glass surface.
+  // The playhead keeps native seeking and shares just the drag animation.
+  function setupGlass(control, surface, input) {
+    const isTabs = control === tabList;
     control.onpointerdown = (event) => {
       if (!event.isPrimary || event.button !== 0 || surface.classList.contains('held')) return;
       const touch = event.pointerType !== 'mouse';
@@ -509,7 +511,7 @@
       }
       const range = input && rangeGesture(input, surface);
       const bounds = control.getBoundingClientRect();
-      const distance = input ? bounds.width / 2 : tabs[0].offsetWidth;
+      const distance = isTabs ? tabs[0].offsetWidth : bounds.width / 2;
       const endEvents = ['pointerup', 'pointercancel', 'blur', 'visibilitychange', 'resize'];
       let last = event.clientX, pull = 0, sliding = false, scrolling = false;
       surface.classList.add('held');
@@ -531,14 +533,14 @@
             scrolling = true;
             return;
           }
-          if (dx < (touch ? 8 : input ? 1 : 4)) return;
+          if (dx < (touch ? 8 : isTabs ? 4 : 1)) return;
           sliding = true;
           // Capture on the strip so a drag cannot also click the starting tab.
-          if (!input) control.setPointerCapture(e.pointerId);
+          if (isTabs) control.setPointerCapture(e.pointerId);
           surface.classList.add('sliding');
         }
         if (input) range.adjust(e.clientX, false);
-        else surface.style.setProperty('--drag', tabPosition(e.clientX));
+        else if (isTabs) surface.style.setProperty('--drag', tabPosition(e.clientX));
         if (!motion.matches) return;
         // Ease toward the drag direction by distance, independent of event rate.
         const delta = (e.clientX - last) / distance;
@@ -557,7 +559,7 @@
         if (input) {
           if (commit) range.adjust(e.clientX, !sliding);
           range.finish(commit);
-        } else if (sliding && commit) {
+        } else if (isTabs && sliding && commit) {
           const next = tabs[Math.round(tabPosition(e.clientX))];
           selectTab(next);
           next.focus({ preventScroll: true });
@@ -567,13 +569,16 @@
       for (const type of endEvents) window.addEventListener(type, release);
     };
   }
-  setupGlass(tabList);
+  setupGlass(tabList, tabList);
+  const timeline = $('#timeline');
+  setupGlass(timeline, timeline.nextElementSibling);
   all('.setting input[type=range]').forEach((input) => {
     input.insertAdjacentHTML(
       'afterend',
       '<span class="range" aria-hidden="true"><span class="track"><span class="glass"></span></span></span>',
     );
-    setupGlass(input.nextElementSibling, input);
+    const range = input.nextElementSibling;
+    setupGlass(range, range.firstElementChild, input);
     input.oninput = () => {
       if (input.id === 'interval') evenly();
       updateRange(input);
