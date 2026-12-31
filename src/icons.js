@@ -2,8 +2,8 @@
 const icon = (() => {
   const paths = {
     lock: '<rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
-    help: '<circle cx="12" cy="12" r="9.3"/><path d="M9.3 9.2a2.8 2.8 0 1 1 4.4 2.3Q12 12.6 12 14m0 3h.01"/>',
-    reset: '<path d="M3 4v6h6M3.5 10a8.5 8.5 0 1 1 1.6 7"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .75-1.5 1.1-1.5 2.5M12 17h.01"/>',
+    reset: '<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/>',
     download: '<path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
     upload: '<path d="M12 15V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
     image:

@@ -12,7 +12,9 @@
   accent-color: var(--accent);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-side: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-side: max(var(--safe-left), var(--safe-right));
   --small-height: 100vh;
   --visible-height: 100vh;
   --portrait-ratio: calc(9 / 16);
@@ -21,8 +23,7 @@
   --shared-inset: max(
     16px,
     min(10%, calc(12% - 16px)),
-    env(safe-area-inset-left, 0px),
-    env(safe-area-inset-right, 0px)
+    var(--safe-side)
   );
   --shared-width: min(
     var(--shared-max-width),
@@ -148,7 +149,7 @@ html {
   box-sizing: border-box;
 }
 .app-header {
-  container-type: inline-size;
+  container: header / inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -163,6 +164,7 @@ h1 {
   font-weight: 550;
   line-height: 1.06;
   letter-spacing: -0.06em;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 .byline {
@@ -188,7 +190,7 @@ h1 {
   font-size: 0.875rem;
 }
 .header-actions button:not(.primary) {
-  font-size: inherit;
+  font: inherit;
   color: var(--muted);
 }
 .header-actions .icon {
@@ -390,7 +392,7 @@ canvas {
   height: 44px;
   touch-action: pan-y pinch-zoom;
 }
-.expanded {
+html:has(> body.expanded), .expanded {
   overflow: hidden;
 }
 .expanded .preview {
@@ -1055,7 +1057,7 @@ progress::-moz-progress-bar {
   }
   .app-header {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     font-size: 0.9375rem;
   }
   .header-actions {
@@ -1374,23 +1376,139 @@ progress::-moz-progress-bar {
     padding-inline: 2px;
   }
 }
-@container (max-width: 29rem) {
+/* Match the shared header's action breakpoints without affecting editor buttons. */
+@container header (max-width: 28rem) {
+  .export-detail {
+    display: none;
+  }
+}
+@container header (max-width: 25rem) {
   .header-actions {
     gap: 8px;
   }
   .header-actions .primary {
     padding-inline: 14px;
   }
-  #export .icon, .export-detail {
+  #export .icon {
     display: none;
   }
 }
-@container (max-width: 23rem) {
-  .header-actions button:not(.primary) span {
-    display: none;
+@container header (max-width: 18.5rem) {
+  .header-actions .primary {
+    padding-inline: 9px;
+    font-size: 0.8125rem;
+  }
+}
+@media (max-width: 579px) {
+  :root {
+    scrollbar-gutter: auto;
+    --shared-inset: max(clamp(16px, 4.5vw, 24px), var(--safe-side));
+    --header-top: clamp(10px, var(--small-height) * 0.015, 14px);
+    --header-bottom: 12px;
+    --workspace-top: clamp(5px, var(--usable-height) * 0.015, 14px);
+  }
+  @container header (max-width: 27rem) {
+    .header-actions button:not(.primary) span, #export .icon {
+      display: none;
+    }
+    .header-actions {
+      gap: 4px;
+    }
+  }
+}
+/* Measure the safe height with Safari's bars visible. Leave the body and
+   workspace free to grow as fields are added or text is enlarged. */
+@media (max-width: 579px) and (orientation: portrait),
+       (max-width: 959px) and (orientation: landscape) and (max-height: 480px) {
+  :root {
+    container: phone / size;
+    height: var(--usable-height);
+  }
+}
+@container phone (height < 880px) {
+  .app-header {
+    --title-size: clamp(1.25rem, 15vw - 2rem, 2.125rem);
+    --header-top: clamp(4px, 4cqh - 17px, 10px);
+    --header-bottom: var(--header-top);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .app-header .byline {
+    position: relative;
+    min-height: 22px;
+    font-size: 0.8rem;
+  }
+  /* Preserve the 44px tap area without adding another line of space. */
+  .byline::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, 50% - 22px) 0;
   }
   .header-actions {
-    gap: 4px;
+    grid-area: 1 / 2 / 3;
+  }
+  /* At large text sizes put the actions below the attribution. */
+  @container header (width < 17.25rem) {
+    .app-header h1, .app-header .byline {
+      grid-column: 1 / -1;
+    }
+    .app-header .byline {
+      min-height: 44px;
+    }
+    .header-actions {
+      grid-area: 3 / 1 / auto / -1;
+    }
+  }
+}
+/* On rotated phones the header belongs above the fields, leaving the
+   preview the full height of its column. The editor still scrolls normally. */
+@media (orientation: landscape) and (min-width: 640px) and (width < 960px) and (max-height: 480px) {
+  :root {
+    scrollbar-gutter: auto;
+  }
+  body {
+    display: grid;
+    grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+    grid-template-rows: max-content auto;
+    grid-template-areas: "header preview" "editor preview";
+    align-items: start;
+    gap: 4px 16px;
+    padding-block: calc(var(--safe-top) + 5px) calc(var(--safe-bottom) + 5px);
+    padding-inline: max(10px, var(--safe-left)) max(10px, var(--safe-right));
+  }
+  .app-header {
+    grid-area: header;
+    width: 100%;
+    padding-block: 0 4px;
+    column-gap: 4px;
+  }
+  .app-header h1 {
+    font-size: clamp(1.125rem, 6cqw, 1.875rem);
+  }
+  .app-header .byline {
+    font-size: clamp(0.7rem, 4cqw, 0.8rem);
+  }
+  .header-actions {
+    gap: 0;
+  }
+  .header-actions .primary {
+    padding-inline: 7px;
+    font-size: 0.8rem;
+  }
+  .header-actions button:not(.primary) span, #export .icon, .export-detail {
+    display: none;
+  }
+  .workspace {
+    display: contents;
+    --workspace-height: calc(var(--usable-height) - 5px - 24px);
+  }
+  .editor {
+    grid-area: editor;
+  }
+  .preview {
+    grid-area: preview;
+    top: calc(var(--safe-top) + 5px);
+    min-width: 0;
   }
 }
 @media (max-width: 380px) {
